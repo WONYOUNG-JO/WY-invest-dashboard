@@ -2,6 +2,7 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import requests
+from bs4 import BeautifulSoup
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime
@@ -338,9 +339,8 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 네이버 금융 모바일 API: 국내 종목 시총·PER·PBR·배당률·목표가·투자의견·개별 리포트 목록 조회
+# 네이버 금융: 시총·PER·PBR·배당률·평균목표가·투자의견 + 실제 증권사 리포트 목록(작성일·증권사·제목)
 def fetch_naver_stock_summary(clean_code):
-    url = f"https://m.stock.naver.com/api/stock/{clean_code}/integration"
     headers = {"User-Agent": "Mozilla/5.0"}
     out = {
         "market_cap": None,
@@ -350,61 +350,67 @@ def fetch_naver_stock_summary(clean_code):
         "target_mean": None,
         "rec_text": None,
         "report_date": None,
-        "reports": [],  # 개별 증권사 리포트 리스트
+        "reports": [],
     }
+
+    # 1) 모바일 integration API: 시총, PER, PBR, 배당률, 평균 목표가, 투자의견
     try:
+        url = f"https://m.stock.naver.com/api/stock/{clean_code}/integration"
         res = requests.get(url, headers=headers, timeout=5)
-        if res.status_code != 200:
-            return out
-        data = res.json()
+        if res.status_code == 200:
+            data = res.json()
+            for item in data.get("totalInfos", []):
+                code = item.get("code", "")
+                val = str(item.get("value", "")).strip()
+                if code == "marketValue" and val:
+                    out["market_cap"] = val
+                elif code == "per" and val and val != "N/A":
+                    out["per"] = val
+                elif code == "pbr" and val and val != "N/A":
+                    out["pbr"] = val
+                elif code == "dividendYieldRatio" and val and val != "N/A":
+                    out["div_yield"] = val
 
-        for item in data.get("totalInfos", []):
-            code = item.get("code", "")
-            val = str(item.get("value", "")).strip()
-            if code == "marketValue" and val:
-                out["market_cap"] = val
-            elif code == "per" and val and val != "N/A":
-                out["per"] = val
-            elif code == "pbr" and val and val != "N/A":
-                out["pbr"] = val
-            elif code == "dividendYieldRatio" and val and val != "N/A":
-                out["div_yield"] = val
-
-        cons = data.get("consensusInfo") or {}
-        tp = cons.get("priceTargetMean")
-        if tp:
-            out["target_mean"] = float(str(tp).replace(",", ""))
-        rec = cons.get("recommMean")
-        if rec:
-            out["rec_text"] = f"{rec} / 5.0"
-        if cons.get("createDate"):
-            out["report_date"] = str(cons.get("createDate"))[:10]
-
-        # researches에서 개별 증권사 리포트 목록 추출 (날짜, 증권사, 목표가, 투자의견)
-        researches = data.get("researches") or []
-        if isinstance(researches, list):
-            for r in researches[:10]:
-                rdate = str(r.get("wdate") or r.get("writeDate") or "")[:10]
-                broker = str(r.get("rcnt") or r.get("brokerName") or r.get("bnm") or r.get("tit") or "").strip()
-                tprice_raw = r.get("targetPrice") or r.get("priceTarget") or r.get("tprice")
-                opinion = str(r.get("opinion") or r.get("recomm") or r.get("investmentOpinion") or "-").strip()
-                tprice_val = None
-                if tprice_raw:
-                    try:
-                        tprice_val = float(str(tprice_raw).replace(",", ""))
-                    except Exception:
-                        tprice_val = None
-                if rdate or broker:
-                    out["reports"].append({
-                        "date": rdate,
-                        "broker": broker[:12],
-                        "target": tprice_val,
-                        "opinion": opinion,
-                    })
-            if out["reports"] and out["reports"][0]["date"]:
-                out["report_date"] = out["reports"][0]["date"]
+            cons = data.get("consensusInfo") or {}
+            tp = cons.get("priceTargetMean")
+            if tp:
+                out["target_mean"] = float(str(tp).replace(",", ""))
+            rec = cons.get("recommMean")
+            if rec:
+                out["rec_text"] = f"{rec} / 5.0"
+            if cons.get("createDate"):
+                out["report_date"] = str(cons.get("createDate"))[:10]
     except Exception:
         pass
+
+    # 2) 네이버 금융 PC 종목분석 리포트 페이지 파싱 (작성일, 증권사, 리포트 제목)
+    try:
+        rep_url = f"https://finance.naver.com/research/company_list.naver?searchType=itemCode&itemCode={clean_code}"
+        res = requests.get(rep_url, headers=headers, timeout=5)
+        res.encoding = "euc-kr"
+        soup = BeautifulSoup(res.text, "html.parser")
+        for tr in soup.select("table.type_1 tr"):
+            tds = tr.select("td")
+            if len(tds) >= 5:
+                title_tag = tds[1].select_one("a")
+                title = title_tag.get_text(strip=True) if title_tag else ""
+                broker = tds[2].get_text(strip=True)
+                rdate = tds[4].get_text(strip=True)
+                if title and broker:
+                    out["reports"].append({
+                        "date": rdate,
+                        "broker": broker,
+                        "title": title,
+                        "target": None,
+                        "opinion": "-",
+                    })
+                    if len(out["reports"]) >= 6:
+                        break
+        if out["reports"] and out["reports"][0]["date"]:
+            out["report_date"] = out["reports"][0]["date"]
+    except Exception:
+        pass
+
     return out
 
 def fetch_naver_etf_full(clean_code):
@@ -788,7 +794,7 @@ def show_dashboard():
             day_pct = ((last_close - prev_close) / prev_close) * 100
             day_vol = hist["Volume"].iloc[-1]
 
-            # 52주 최고 / 최저 (시가 대체)
+            # 52주 최고 / 최저
             w52_high = info.get("fiftyTwoWeekHigh") or hist["High"].tail(252).max()
             w52_low = info.get("fiftyTwoWeekLow") or hist["Low"].tail(252).min()
             w52_high_str = f"{w52_high:,.0f}원" if is_kr_stock else f"${w52_high:,.2f}"
@@ -812,7 +818,7 @@ def show_dashboard():
 
             price_fmt = f"{last_close:,.0f}원" if is_kr_stock else f"${last_close:,.2f}"
 
-            # 2) 핵심 지표 6개 컴팩트 카드 (시가 삭제 → 52주 최고/최저 및 거래량으로 교체)
+            # 2) 핵심 지표 6개 컴팩트 카드
             m1, m2, m3, m4, m5, m6 = st.columns(6)
             with m1:
                 with st.container(border=True, height=92, key="stk_metric1"):
@@ -896,7 +902,7 @@ def show_dashboard():
             )
             st.plotly_chart(fig, use_container_width=True)
 
-            # 4) 하단 2단 구성: st.container(border=True)로 제목과 내용을 하나의 박스로 완벽하게 통합
+            # 4) 하단 2단 구성: 좌측 [애널리스트 목표가격 & 리포트] / 우측 [주요 재무제표]
             bot_left, bot_right = st.columns([1.05, 1.45])
 
             with bot_left:
@@ -907,15 +913,10 @@ def show_dashboard():
                         unsafe_allow_html=True,
                     )
                     reports = naver_sum.get("reports") or []
-                    rep_targets = [r["target"] for r in reports if r["target"] is not None]
-
                     target_mean = info.get("targetMeanPrice") or naver_sum.get("target_mean")
-                    if not target_mean and rep_targets:
-                        target_mean = sum(rep_targets) / len(rep_targets)
-
-                    target_high = info.get("targetHighPrice") or (max(rep_targets) if rep_targets else None)
-                    target_low = info.get("targetLowPrice") or (min(rep_targets) if rep_targets else None)
-                    analyst_cnt = info.get("numberOfAnalystOpinions") or (len(rep_targets) if rep_targets else None)
+                    target_high = info.get("targetHighPrice")
+                    target_low = info.get("targetLowPrice")
+                    analyst_cnt = info.get("numberOfAnalystOpinions")
                     rec_key = info.get("recommendationKey")
                     rec_str = str(rec_key).upper().replace("_", " ") if rec_key else (naver_sum.get("rec_text") or "-")
                     report_date = naver_sum.get("report_date")
@@ -948,30 +949,31 @@ def show_dashboard():
                         if report_date:
                             meta_parts.append(f"· 최근: {report_date}")
                         st.caption(" ".join(meta_parts))
-
-                        # 개별 증권사 애널리스트 리포트 목록 테이블
-                        if reports:
-                            rep_rows = ""
-                            for rp in reports[:6]:
-                                tp_s = f"{rp['target']:,.0f}원" if rp["target"] else "-"
-                                rep_rows += (
-                                    f"<tr>"
-                                    f"<td style='color:#64748B;'>{rp['date']}</td>"
-                                    f"<td class='col-name'>{rp['broker']}</td>"
-                                    f"<td class='col-price'>{tp_s}</td>"
-                                    f"<td>{rp['opinion']}</td>"
-                                    f"</tr>"
-                                )
-                            st.markdown(
-                                "<div class='etf-table-wrap' style='margin-top:8px;'>"
-                                "<table class='etf-table'>"
-                                "<thead><tr><th>날짜</th><th>증권사/제목</th><th>목표가</th><th>의견</th></tr></thead>"
-                                f"<tbody>{rep_rows}</tbody>"
-                                "</table></div>",
-                                unsafe_allow_html=True,
-                            )
                     else:
                         st.info("최근 3개월 기준 목표가 컨센서스 데이터가 없습니다.")
+
+                    # 개별 증권사 애널리스트 리포트 목록 테이블 (날짜 · 증권사 · 리포트 제목)
+                    if reports:
+                        rep_rows = ""
+                        for rp in reports[:6]:
+                            title_short = rp.get("title", "-")
+                            if len(title_short) > 22:
+                                title_short = title_short[:22] + "…"
+                            rep_rows += (
+                                f"<tr>"
+                                f"<td style='color:#64748B;'>{rp['date']}</td>"
+                                f"<td style='font-weight:600; color:#1B365D;'>{rp['broker']}</td>"
+                                f"<td class='col-name' style='font-weight:400;'>{title_short}</td>"
+                                f"</tr>"
+                            )
+                        st.markdown(
+                            "<div class='etf-table-wrap' style='margin-top:8px;'>"
+                            "<table class='etf-table'>"
+                            "<thead><tr><th>날짜</th><th>증권사</th><th>리포트 제목</th></tr></thead>"
+                            f"<tbody>{rep_rows}</tbody>"
+                            "</table></div>",
+                            unsafe_allow_html=True,
+                        )
 
             with bot_right:
                 with st.container(border=True, key="sub_card_box_fin"):
@@ -1058,6 +1060,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
