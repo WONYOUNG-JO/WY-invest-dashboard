@@ -4,7 +4,7 @@ import requests
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-st.set_page_config(page_title="WY - Investment Dashboard", layout="wide")
+st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
 
 # 박스 테두리를 두꺼운 네이비 색상으로 바꾸는 CSS
 st.markdown(
@@ -19,7 +19,12 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.title("📈 WY - Investment Dashboard")
+# 제목: Investment Dashboard (작은 글씨로 created by WY)
+st.markdown(
+    "<h1 style='margin-bottom: 0.2rem;'>📈 Investment Dashboard "
+    "<span style='font-size: 0.45em; font-weight: 400; color: #555555;'>(created by WY)</span></h1>",
+    unsafe_allow_html=True,
+)
 st.write("야후 파이낸스 및 네이버 금융 데이터를 **1분마다 자동으로** 불러옵니다.")
 
 # 수급 값에 따라 +는 파란색, -는 붉은색 HTML로 변환하는 함수
@@ -126,6 +131,7 @@ def show_dashboard():
     st.line_chart(sox_data)
 
 show_dashboard()
+
 
 
 
