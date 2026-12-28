@@ -174,9 +174,10 @@ st.markdown(
         text-align: left;
         padding-left: 12px;
     }
-    /* 2단 병합 헤더(수익률 그룹) 전용 스타일 */
+    /* 2단 병합 헤더(수익률 그룹) 전용 스타일 - 상단과 동일한 배경색(#1B365D) 통일 */
     table.etf-table thead th.th-group {
         padding: 6px 10px;
+        background-color: #1B365D;
         border-bottom: 1px solid rgba(255, 255, 255, 0.25);
         border-left: 1px solid rgba(255, 255, 255, 0.18);
         border-right: 1px solid rgba(255, 255, 255, 0.18);
@@ -187,8 +188,8 @@ st.markdown(
         padding: 5px 8px;
         font-size: 12px;
         font-weight: 500;
-        background-color: #244473;
-        border-left: 1px solid rgba(255, 255, 255, 0.12);
+        background-color: #1B365D;
+        border-left: 1px solid rgba(255, 255, 255, 0.18);
     }
     table.etf-table thead th.th-sub:last-child {
         border-right: 1px solid rgba(255, 255, 255, 0.18);
@@ -1178,6 +1179,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
