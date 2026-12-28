@@ -240,6 +240,11 @@ st.markdown(
         align-items: center;
         gap: 6px;
     }
+    .sub-card-note {
+        font-size: 11px;
+        font-weight: 400;
+        color: #64748B;
+    }
     .target-bar-bg {
         position: relative;
         height: 10px;
@@ -278,12 +283,16 @@ WATCHLIST_ETFS = [
     ("PLUS 고배당주채권혼합", "251600.KS", 1),
 ]
 
-# ==================== [탭 3] 관심종목 (개인투자) 4~5개 목록 ====================
+# ==================== [탭 3] 관심종목 (개인투자) 8종 ====================
 WATCHLIST_STOCKS = {
     "삼성전자": "005930.KS",
-    "SK하이닉스": "000660.KS",
-    "현대차": "005380.KS",
-    "POSCO홀딩스": "005490.KS",
+    "삼성전자우": "005935.KS",
+    "경방": "000050.KS",
+    "SK텔레콤": "017670.KS",
+    "LS": "006260.KS",
+    "셀트리온": "068270.KS",
+    "현대위아": "011210.KS",
+    "삼성전기": "009150.KS",
 }
 
 # WY 코멘트 및 업데이트 날짜
@@ -326,7 +335,7 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 네이버 금융 모바일 API: 국내 종목 시총·PER·PBR·배당률·목표가·투자의견 폴백 조회
+# 네이버 금융 모바일 API: 국내 종목 시총·PER·PBR·배당률·목표가·투자의견·최근 리포트 날짜 조회
 def fetch_naver_stock_summary(clean_code):
     url = f"https://m.stock.naver.com/api/stock/{clean_code}/integration"
     headers = {"User-Agent": "Mozilla/5.0"}
@@ -337,6 +346,7 @@ def fetch_naver_stock_summary(clean_code):
         "div_yield": None,
         "target_mean": None,
         "rec_text": None,
+        "report_date": None,
     }
     try:
         res = requests.get(url, headers=headers, timeout=5)
@@ -349,7 +359,7 @@ def fetch_naver_stock_summary(clean_code):
             code = item.get("code", "")
             val = str(item.get("value", "")).strip()
             if code == "marketValue" and val:
-                out["market_cap"] = val  # 예: "350조 1,234억"
+                out["market_cap"] = val
             elif code == "per" and val and val != "N/A":
                 out["per"] = val
             elif code == "pbr" and val and val != "N/A":
@@ -357,7 +367,7 @@ def fetch_naver_stock_summary(clean_code):
             elif code == "dividendYieldRatio" and val and val != "N/A":
                 out["div_yield"] = val
 
-        # consensusInfo에서 목표주가 & 투자의견 추출
+        # consensusInfo에서 목표주가 & 투자의견 & 기준일 추출
         cons = data.get("consensusInfo") or {}
         tp = cons.get("priceTargetMean")
         if tp:
@@ -365,6 +375,15 @@ def fetch_naver_stock_summary(clean_code):
         rec = cons.get("recommMean")
         if rec:
             out["rec_text"] = f"{rec} / 5.0"
+        if cons.get("createDate"):
+            out["report_date"] = str(cons.get("createDate"))[:10]
+
+        # researches에서 최신 리포트 날짜 확인 (있을 경우 우선 표시)
+        researches = data.get("researches") or []
+        if isinstance(researches, list) and len(researches) > 0:
+            rdate = researches[0].get("wdate") or researches[0].get("writeDate")
+            if rdate:
+                out["report_date"] = str(rdate)[:10]
     except Exception:
         pass
     return out
@@ -706,10 +725,10 @@ def show_dashboard():
         table_html = build_etf_html_table(WATCHLIST_ETFS)
         st.markdown(table_html, unsafe_allow_html=True)
 
-    # ==================== [시트 3] 관심종목 (개인투자) - 컴팩트 & 네이버 API 폴백 ====================
+    # ==================== [시트 3] 관심종목 (개인투자) ====================
     with tab3:
         # 1) 상단 컴팩트 컨트롤 바 (종목 가로 선택 + 기간 선택)
-        ctrl_l, ctrl_r = st.columns([3.2, 1])
+        ctrl_l, ctrl_r = st.columns([3.8, 0.8])
         with ctrl_l:
             selected_name = st.radio(
                 "종목 선택",
@@ -737,7 +756,7 @@ def show_dashboard():
         except Exception:
             info = {}
 
-        # 국내 종목이면 네이버 금융 통합 API로 시총/PER/PBR/배당률/목표가 폴백 확보
+        # 국내 종목이면 네이버 금융 통합 API로 시총/PER/PBR/배당률/목표가/리포트 날짜 폴백 확보
         naver_sum = fetch_naver_stock_summary(clean_code) if is_kr_stock else {}
 
         fetch_per = "1y" if chart_period == "6mo" else chart_period
@@ -772,7 +791,7 @@ def show_dashboard():
             price_fmt = f"{last_close:,.0f}원" if is_kr_stock else f"${last_close:,.2f}"
             open_fmt = f"{day_open:,.0f}원" if is_kr_stock else f"${day_open:,.2f}"
 
-            # 2) 핵심 지표 6개 컴팩트 카드 (현재가, 시가총액, PER, PBR, 배당률, 시가/거래량)
+            # 2) 핵심 지표 6개 컴팩트 카드
             m1, m2, m3, m4, m5, m6 = st.columns(6)
             with m1:
                 with st.container(border=True, height=92, key="stk_metric1"):
@@ -793,7 +812,7 @@ def show_dashboard():
                 with st.container(border=True, height=92, key="stk_metric6"):
                     st.metric("시가", open_fmt, f"{day_vol:,.0f}주")
 
-            # 3) 인터랙티브 캔들 차트 (5·10·20·40·60·120일선 고정) + 거래량 — 컴팩트 높이 430px
+            # 3) 인터랙티브 캔들 차트 (5·10·20·40·60·120일선 고정) + 거래량
             ma_config = [
                 (5, "#EF4444", "5일"),
                 (10, "#F97316", "10일"),
@@ -856,7 +875,7 @@ def show_dashboard():
             )
             st.plotly_chart(fig, use_container_width=True)
 
-            # 4) 하단 2단 구성: 좌측 [애널리스트 목표가격] / 우측 [확장 재무제표 (연간/분기 선택)]
+            # 4) 하단 2단 구성: 좌측 [애널리스트 목표가격 (최근 3개월)] / 우측 [확장 재무제표 (연간/분기)]
             bot_left, bot_right = st.columns([0.95, 1.55])
 
             with bot_left:
@@ -866,8 +885,14 @@ def show_dashboard():
                 analyst_cnt = info.get("numberOfAnalystOpinions")
                 rec_key = info.get("recommendationKey")
                 rec_str = str(rec_key).upper().replace("_", " ") if rec_key else (naver_sum.get("rec_text") or "-")
+                report_date = naver_sum.get("report_date")
 
-                st.markdown("<div class='sub-card'><div class='sub-card-title'>🎯 애널리스트 목표가격 종합</div>", unsafe_allow_html=True)
+                st.markdown(
+                    "<div class='sub-card'>"
+                    "<div class='sub-card-title'>🎯 애널리스트 목표가격 종합 "
+                    "<span class='sub-card-note'>(최근 3개월 기준)</span></div>",
+                    unsafe_allow_html=True,
+                )
                 if target_mean:
                     upside = ((target_mean - last_close) / last_close) * 100
                     t_mean_str = f"{target_mean:,.0f}원" if is_kr_stock else f"${target_mean:,.2f}"
@@ -890,9 +915,15 @@ def show_dashboard():
                             f"</div>",
                             unsafe_allow_html=True,
                         )
-                    st.caption(f"투자의견: **{rec_str}**" + (f" ({analyst_cnt}명)" if analyst_cnt else " (국내 컨센서스 기준)"))
+                    meta_parts = [f"투자의견: **{rec_str}**"]
+                    if analyst_cnt:
+                        meta_parts.append(f"({analyst_cnt}명)")
+                    if report_date:
+                        meta_parts.append(f"· 최근 리포트: {report_date}")
+                    meta_parts.append("· 최근 3개월 기준")
+                    st.caption(" ".join(meta_parts))
                 else:
-                    st.info("목표가 컨센서스 데이터를 불러오지 못했습니다.")
+                    st.info("최근 3개월 기준 목표가 컨센서스 데이터가 없습니다.")
                 st.markdown("</div>", unsafe_allow_html=True)
 
             with bot_right:
@@ -944,13 +975,11 @@ def show_dashboard():
                             opm_cells += f"<td>{(op / rev) * 100:.1f}%</td>" if (rev and op and rev != 0) else "<td>-</td>"
                             npm_cells += f"<td>{(ni / rev) * 100:.1f}%</td>" if (rev and ni and rev != 0) else "<td>-</td>"
 
-                            # 부채비율 = 부채총계 / 자본총계 * 100
                             if tot_liab is not None and tot_eq and tot_eq != 0:
                                 debt_cells += f"<td>{(tot_liab / tot_eq) * 100:,.1f}%</td>"
                             else:
                                 debt_cells += "<td>-</td>"
 
-                            # 유보율 = (이익잉여금 + 자본잉여금) / 자본금 * 100
                             if cap_stk and cap_stk > 0 and (ret_earn is not None or apic is not None):
                                 reserve = (ret_earn or 0) + (apic or 0)
                                 res_cells += f"<td>{(reserve / cap_stk) * 100:,.0f}%</td>"
@@ -983,6 +1012,7 @@ def show_dashboard():
                 st.markdown("</div>", unsafe_allow_html=True)
 
 show_dashboard()
+
 
 
 
