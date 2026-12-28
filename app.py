@@ -67,10 +67,76 @@ def show_dashboard():
     def fetch_price(symbol):
         ticker = yf.Ticker(symbol)
         hist = ticker.history(period="5d")
-        if len(hist) >= 
+        if len(hist) >= 2:
+            last = hist["Close"].iloc[-1]
+            # 공식 전일 종가(previous_close)가 있으면 우선 사용
+            prev = getattr(ticker.fast_info, "previous_close", None)
+            if prev is None or prev == 0 or prev == last:
+                # 같은 값이면 그 이전 거래일 종가 사용
+                prev = hist["Close"].iloc[-2]
+            diff = last - prev
+            pct = (diff / prev) * 100
+            return last, diff, pct
+        return None, None, None
 
+    kospi_val, kospi_diff, kospi_pct = fetch_price("^KS11")
+    kosdaq_val, kosdaq_diff, kosdaq_pct = fetch_price("^KQ11")
+    usdkrw_val, usdkrw_diff, usdkrw_pct = fetch_price("KRW=X")
+    tnx_val, tnx_diff, tnx_pct = fetch_price("^TNX")
 
+    kospi_for, kospi_inst = get_krx_investor("KOSPI")
+    kosdaq_for, kosdaq_inst = get_krx_investor("KOSDAQ")
 
+    # 4개의 박스(카드) 높이를 동일하게(height=195) 고정하여 여유 있게 배치
+    BOX_HEIGHT = 195
+    c1, c2, c3, c4 = st.columns(4)
 
+    with c1:
+        with st.container(border=True, height=BOX_HEIGHT, key="box1"):
+            if kospi_val is not None:
+                st.metric("코스피 지수", f"{kospi_val:,.2f}", f"{kospi_pct:+.2f}%")
+            else:
+                st.metric("코스피 지수", "데이터 없음")
+            st.markdown(
+                f"<div style='font-size:14px; line-height:1.5;'>"
+                f"<b>외국인:</b> {kospi_for}<br>"
+                f"<b>기관:</b> {kospi_inst}</div>",
+                unsafe_allow_html=True,
+            )
 
+    with c2:
+        with st.container(border=True, height=BOX_HEIGHT, key="box2"):
+            if kosdaq_val is not None:
+                st.metric("코스닥 지수", f"{kosdaq_val:,.2f}", f"{kosdaq_pct:+.2f}%")
+            else:
+                st.metric("코스닥 지수", "데이터 없음")
+            st.markdown(
+                f"<div style='font-size:14px; line-height:1.5;'>"
+                f"<b>외국인:</b> {kosdaq_for}<br>"
+                f"<b>기관:</b> {kosdaq_inst}</div>",
+                unsafe_allow_html=True,
+            )
 
+    with c3:
+        with st.container(border=True, height=BOX_HEIGHT, key="box3"):
+            if usdkrw_val is not None:
+                st.metric("원/달러 환율", f"{usdkrw_val:,.2f}원", f"{usdkrw_pct:+.2f}%")
+            else:
+                st.metric("원/달러 환율", "데이터 없음")
+            st.caption("USD/KRW 기준  \nYahoo Finance")
+
+    with c4:
+        with st.container(border=True, height=BOX_HEIGHT, key="box4"):
+            if tnx_val is not None:
+                # 국채금리는 전일 대비 절대 변화폭(%p)으로 표기
+                st.metric("미국 10년물 국채금리 (%)", f"{tnx_val:,.2f}%", f"{tnx_diff:+.2f}%p")
+            else:
+                st.metric("미국 10년물 국채금리 (%)", "데이터 없음")
+            st.caption("US 10Y Treasury Yield  \nYahoo Finance")
+
+    st.divider()
+    st.subheader("최근 6개월 필라델피아 반도체 지수 추이")
+    sox_data = yf.Ticker("^SOX").history(period="6mo")["Close"]
+    st.line_chart(sox_data)
+
+show_dashboard()
