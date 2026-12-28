@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
 
-# 시안 C: 미니멀 화이트 + 큰 그룹 박스(섹션별 외곽 프레임) CSS
+# 시안 C + 커스텀 ETF 테이블 디자인 강화 CSS
 st.markdown(
     """
     <style>
@@ -47,6 +47,94 @@ st.markdown(
     .pill-kr { background-color: #1B365D; color: #FFFFFF; }
     .pill-us { background-color: #0F766E; color: #FFFFFF; }
     .pill-alt { background-color: #B45309; color: #FFFFFF; }
+
+    /* 강화된 커스텀 ETF 테이블 스타일 */
+    .etf-table-wrap {
+        width: 100%;
+        overflow-x: auto;
+        border-radius: 14px;
+        border: 1px solid #CBD5E1;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+        background-color: #FFFFFF;
+        margin-top: 8px;
+    }
+    table.etf-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+    }
+    table.etf-table thead th {
+        background-color: #1B365D;
+        color: #FFFFFF;
+        font-weight: 600;
+        padding: 13px 12px;
+        text-align: center;
+        border-bottom: 2px solid #0F172A;
+        white-space: nowrap;
+        letter-spacing: -0.2px;
+    }
+    table.etf-table thead th:first-child {
+        text-align: left;
+        padding-left: 18px;
+    }
+    table.etf-table tbody tr {
+        border-bottom: 1px solid #F1F5F9;
+        transition: background-color 0.12s ease;
+    }
+    table.etf-table tbody tr:nth-child(even) {
+        background-color: #F8FAFC;
+    }
+    table.etf-table tbody tr:hover {
+        background-color: #EFF6FF;
+    }
+    table.etf-table tbody td {
+        padding: 12px 12px;
+        text-align: center;
+        vertical-align: middle;
+        white-space: nowrap;
+        color: #1E293B;
+    }
+    table.etf-table tbody td.col-name {
+        text-align: left;
+        padding-left: 18px;
+        font-weight: 600;
+        color: #0F172A;
+    }
+    table.etf-table tbody td.col-code {
+        font-family: monospace;
+        font-size: 13px;
+        color: #64748B;
+    }
+    table.etf-table tbody td.col-price {
+        text-align: right;
+        padding-right: 16px;
+        font-weight: 600;
+        color: #0F172A;
+    }
+    .ret-badge {
+        display: inline-block;
+        min-width: 68px;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 13px;
+    }
+    .ret-up { background-color: #FEF2F2; color: #DC2626; }
+    .ret-down { background-color: #EFF6FF; color: #2563EB; }
+    .ret-flat { background-color: #F1F5F9; color: #475569; }
+    .ret-na { color: #94A3B8; font-weight: 400; }
+
+    .hold-dot {
+        display: inline-block;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        vertical-align: middle;
+    }
+    .hold-high { background-color: #16A34A; }   /* 10% 이상: 녹색 */
+    .hold-mid  { background-color: #FACC15; }   /* 5% 이상: 노랑 */
+    .hold-low  { background-color: #FB923C; }   /* 5% 미만: 주황 */
     </style>
     """,
     unsafe_allow_html=True,
@@ -54,8 +142,8 @@ st.markdown(
 
 # ==================== 관심 ETF list (퇴직연금 포트폴리오) ====================
 # 형식: (종목명, 종목코드, WY_비중%)
-# WY_비중%에 숫자를 넣으면 자동으로 색상이 채워집니다. (None = 미보유/공란)
-# 기준: 20이상(녹색), 10이상(연두), 5이상(노랑), 5미만(주황)
+# WY_비중%에 숫자를 넣으면 색상이 표시됩니다. (None = 미보유/공란)
+# 기준: 10이상(녹색), 5이상(노랑), 5미만(주황)
 WATCHLIST_ETFS = [
     ("TIGER 미국달러단기채권액티브", "329750.KS", None),
     ("ACE 미국30년국채액티브", "453850.KS", None),
@@ -151,100 +239,89 @@ def get_kr_10y_bond():
     err_summary = " / ".join(errors)[:45]
     return "한국 10년물 국채금리 (%)", "데이터 없음", None, f"원인: {err_summary}"
 
-# 관심 ETF 수익률 테이블 생성 함수 (현재가, 등락, 1주, 1달, 6달, 1년, WY 보유여부)
-def build_etf_table(etf_list):
-    rows = []
+# 수익률 HTML 배지 포매팅 함수
+def fmt_ret_badge(val):
+    if val is None or pd.isna(val):
+        return "<span class='ret-na'>-</span>"
+    if val > 0:
+        return f"<span class='ret-badge ret-up'>{val:+.2f}%</span>"
+    elif val < 0:
+        return f"<span class='ret-badge ret-down'>{val:+.2f}%</span>"
+    return f"<span class='ret-badge ret-flat'>{val:+.2f}%</span>"
+
+# WY 보유 색상 박스 HTML 포매팅 함수 (10%이상 녹색, 5%이상 노랑, 5%미만 주황, 미보유 공란)
+def fmt_hold_cell(weight):
+    if weight is None or pd.isna(weight) or weight <= 0:
+        return ""
+    elif weight >= 10:
+        return "<span class='hold-dot hold-high' title='10% 이상'></span>"
+    elif weight >= 5:
+        return "<span class='hold-dot hold-mid' title='5% 이상'></span>"
+    else:
+        return "<span class='hold-dot hold-low' title='5% 미만'></span>"
+
+# 관심 ETF HTML 테이블 생성 함수
+def build_etf_html_table(etf_list):
+    rows_html = []
     for name, symbol, weight in etf_list:
         clean_code = symbol.replace(".KS", "").replace(".KQ", "")
         try:
             hist = yf.Ticker(symbol).history(period="14mo")["Close"].dropna()
             if len(hist) < 2:
-                rows.append({
-                    "종목명": name,
-                    "코드": clean_code,
-                    "현재가": "조회 불가",
-                    "등락(전일대비)": None,
-                    "1주일": None,
-                    "1달": None,
-                    "6달": None,
-                    "1년": None,
-                    "WY 보유여부": weight,
-                })
-                continue
+                price_str = "조회 불가"
+                r1d = r1w = r1m = r6m = r1y = None
+            else:
+                last = hist.iloc[-1]
+                price_str = f"{last:,.0f}원"
 
-            last = hist.iloc[-1]
+                def calc_ret(days_back):
+                    if len(hist) > days_back:
+                        prev = hist.iloc[-(days_back + 1)]
+                        return ((last - prev) / prev) * 100
+                    return None
 
-            def calc_ret(days_back):
-                if len(hist) > days_back:
-                    prev = hist.iloc[-(days_back + 1)]
-                    return ((last - prev) / prev) * 100
-                return None
-
-            # 거래일 기준 근사치: 전일(1), 1주(5), 1달(21), 6달(126), 1년(252)
-            rows.append({
-                "종목명": name,
-                "코드": clean_code,
-                "현재가": f"{last:,.0f}원",
-                "등락(전일대비)": round(calc_ret(1), 2) if calc_ret(1) is not None else None,
-                "1주일": round(calc_ret(5), 2) if calc_ret(5) is not None else None,
-                "1달": round(calc_ret(21), 2) if calc_ret(21) is not None else None,
-                "6달": round(calc_ret(126), 2) if calc_ret(126) is not None else None,
-                "1년": round(calc_ret(252), 2) if calc_ret(252) is not None else None,
-                "WY 보유여부": weight,
-            })
+                r1d = calc_ret(1)
+                r1w = calc_ret(5)
+                r1m = calc_ret(21)
+                r6m = calc_ret(126)
+                r1y = calc_ret(252)
         except Exception:
-            rows.append({
-                "종목명": name,
-                "코드": clean_code,
-                "현재가": "오류",
-                "등락(전일대비)": None,
-                "1주일": None,
-                "1달": None,
-                "6달": None,
-                "1년": None,
-                "WY 보유여부": weight,
-            })
-    return pd.DataFrame(rows)
+            price_str = "오류"
+            r1d = r1w = r1m = r6m = r1y = None
 
-# 수익률 색상 + WY 보유여부 색상(비중 기준) 스타일링 함수
-def style_etf_table(df):
-    if df.empty:
-        return df
-
-    ret_cols = ["등락(전일대비)", "1주일", "1달", "6달", "1년"]
-
-    def color_ret(val):
-        if pd.isna(val):
-            return "color: #94A3B8;"
-        if val > 0:
-            return "color: #E53935; font-weight: 600;"
-        elif val < 0:
-            return "color: #0055FF; font-weight: 600;"
-        return "color: #334155;"
-
-    def color_weight(val):
-        if pd.isna(val) or val is None or val <= 0:
-            return "background-color: transparent; color: transparent;"
-        elif val >= 20:
-            return "background-color: #16A34A; color: #16A34A;"  # 녹색
-        elif val >= 10:
-            return "background-color: #84CC16; color: #84CC16;"  # 연두
-        elif val >= 5:
-            return "background-color: #FACC15; color: #FACC15;"  # 노랑
-        else:
-            return "background-color: #FB923C; color: #FB923C;"  # 주황
-
-    return (
-        df.style
-        .map(color_ret, subset=ret_cols)
-        .map(color_weight, subset=["WY 보유여부"])
-        .format(
-            {
-                **{c: (lambda x: f"{x:+.2f}%" if pd.notna(x) else "-") for c in ret_cols},
-                "WY 보유여부": (lambda x: "" if pd.isna(x) or x is None else f"{x:.0f}%"),
-            }
+        row = (
+            f"<tr>"
+            f"<td class='col-name'>{name}</td>"
+            f"<td class='col-code'>{clean_code}</td>"
+            f"<td class='col-price'>{price_str}</td>"
+            f"<td>{fmt_ret_badge(r1d)}</td>"
+            f"<td>{fmt_ret_badge(r1w)}</td>"
+            f"<td>{fmt_ret_badge(r1m)}</td>"
+            f"<td>{fmt_ret_badge(r6m)}</td>"
+            f"<td>{fmt_ret_badge(r1y)}</td>"
+            f"<td>{fmt_hold_cell(weight)}</td>"
+            f"</tr>"
         )
+        rows_html.append(row)
+
+    html = (
+        "<div class='etf-table-wrap'>"
+        "<table class='etf-table'>"
+        "<thead><tr>"
+        "<th>종목명</th>"
+        "<th>코드</th>"
+        "<th>현재가</th>"
+        "<th>등락(전일)</th>"
+        "<th>1주일</th>"
+        "<th>1달</th>"
+        "<th>6달</th>"
+        "<th>1년</th>"
+        "<th>WY 보유</th>"
+        "</tr></thead>"
+        f"<tbody>{''.join(rows_html)}</tbody>"
+        "</table></div>"
     )
+    return html
 
 # 1분(1m)마다 자동 갱신
 @st.fragment(run_every="1m")
@@ -260,7 +337,7 @@ def show_dashboard():
     # ==================== 상단 3개 탭 (엑셀 시트 형태) ====================
     tab1, tab2, tab3 = st.tabs(["📊 주요 시장 지표", "⭐ 관심 ETF (퇴직연금)", "📈 상세 차트 (예정)"])
 
-    # [시트 1] 기존 주요 시장 지표 화면
+    # [시트 1] 주요 시장 지표 화면 (필라델피아 반도체 지수 차트 삭제)
     with tab1:
         def fetch_price(symbol):
             ticker = yf.Ticker(symbol)
@@ -354,33 +431,19 @@ def show_dashboard():
                     st.metric("금 선물 (Gold)", f"${gold_val:,.2f}" if gold_val is not None else "데이터 없음", f"{gold_pct:+.2f}%" if gold_pct is not None else None)
                     st.caption("COMEX Gold Futures (oz)  \nYahoo Finance")
 
-        st.divider()
-        st.subheader("최근 6개월 필라델피아 반도체 지수 추이")
-        sox_data = yf.Ticker("^SOX").history(period="6mo")["Close"]
-        st.line_chart(sox_data)
-
     # [시트 2] 관심 ETF list (퇴직연금 포트폴리오)
     with tab2:
         st.subheader("⭐ 관심 ETF list (퇴직연금 포트폴리오)")
         st.caption(
-            "거래일 기준 근사치: 1주일(5일) · 1달(21일) · 6달(126일) · 1년(252일) / "
-            "**WY 보유여부 색상:** "
-            "🟩 20% 이상 &nbsp;|&nbsp; "
-            "🟢 10% 이상 &nbsp;|&nbsp; "
-            "🟨 5% 이상 &nbsp;|&nbsp; "
-            "🟧 5% 미만 &nbsp;|&nbsp; "
-            "⬜ 미보유"
+            "거래일 기준 근사치: 1주일(5일) · 1달(21일) · 6달(126일) · 1년(252일) &nbsp;|&nbsp; "
+            "**WY 보유 기준:** "
+            "🟩 10% 이상 &nbsp;&nbsp;"
+            "🟨 5% 이상 &nbsp;&nbsp;"
+            "🟧 5% 미만 &nbsp;&nbsp;"
+            "⬜ 미보유(공란)"
         )
-        df_etfs = build_etf_table(WATCHLIST_ETFS)
-        if not df_etfs.empty:
-            st.dataframe(
-                style_etf_table(df_etfs),
-                use_container_width=True,
-                hide_index=True,
-                height=540,
-            )
-        else:
-            st.info("관심 ETF 데이터를 불러오지 못했습니다.")
+        table_html = build_etf_html_table(WATCHLIST_ETFS)
+        st.markdown(table_html, unsafe_allow_html=True)
 
     # [시트 3] 상세 차트 (추후 확장 예정)
     with tab3:
