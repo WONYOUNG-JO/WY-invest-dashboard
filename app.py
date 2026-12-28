@@ -1,7 +1,6 @@
 import streamlit as st
 import yfinance as yf
 import requests
-from bs4 import BeautifulSoup
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -9,23 +8,18 @@ st.set_page_config(page_title="WY - Investment Dashboard", layout="wide")
 st.title("📈 WY - Investment Dashboard")
 st.write("야후 파이낸스 및 네이버 금융 데이터를 **1분마다 자동으로** 불러옵니다.")
 
-# 네이버 금융에서 코스피/코스닥 외국인·기관 수급을 가져오는 함수
+# 네이버 금융 모바일 API에서 코스피/코스닥 외국인·기관 수급을 가져오는 함수
 def get_krx_investor(market_code="KOSPI"):
-    url = f"https://finance.naver.com/sise/sise_index.naver?code={market_code}"
+    url = f"https://m.stock.naver.com/api/index/{market_code}/trend"
     headers = {"User-Agent": "Mozilla/5.0"}
     try:
         res = requests.get(url, headers=headers, timeout=5)
-        res.encoding = "euc-kr"
-        soup = BeautifulSoup(res.text, "html.parser")
-        dl = soup.find("dl", {"class": "lst_kos_info"})
-        if not dl:
-            return "수급 확인 불가", "수급 확인 불가"
-        
-        dd_list = dl.find_all("dd")
-        # dd[1]: 외국인, dd[2]: 기관 (네이버 금융 레이아웃 기준)
-        foreign = dd_list[1].text.strip().replace("\n", "").replace("\t", "") if len(dd_list) > 1 else "-"
-        inst = dd_list[2].text.strip().replace("\n", "").replace("\t", "") if len(dd_list) > 2 else "-"
-        return foreign, inst
+        res.raise_for_status()
+        data = res.json()
+        # API 응답에서 외국인/기관/개인 값 추출 (단위: 억원)
+        foreign = data.get("foreignValue", "-")
+        inst = data.get("institutionalValue", "-")
+        return f"{foreign}억", f"{inst}억"
     except Exception:
         return "로딩 실패", "로딩 실패"
 
@@ -58,11 +52,12 @@ def show_dashboard():
     kospi_for, kospi_inst = get_krx_investor("KOSPI")
     kosdaq_for, kosdaq_inst = get_krx_investor("KOSDAQ")
 
-    # 4개의 박스(카드) 형태로 나란히 배치
+    # 4개의 박스(카드) 높이를 동일하게(height=180) 고정하여 나란히 배치
+    BOX_HEIGHT = 180
     c1, c2, c3, c4 = st.columns(4)
 
     with c1:
-        with st.container(border=True):
+        with st.container(border=True, height=BOX_HEIGHT):
             if kospi_val is not None:
                 st.metric("코스피 지수", f"{kospi_val:,.2f}", f"{kospi_pct:+.2f}%")
             else:
@@ -70,7 +65,7 @@ def show_dashboard():
             st.caption(f"**외국인:** {kospi_for}  \n**기관:** {kospi_inst}")
 
     with c2:
-        with st.container(border=True):
+        with st.container(border=True, height=BOX_HEIGHT):
             if kosdaq_val is not None:
                 st.metric("코스닥 지수", f"{kosdaq_val:,.2f}", f"{kosdaq_pct:+.2f}%")
             else:
@@ -78,20 +73,20 @@ def show_dashboard():
             st.caption(f"**외국인:** {kosdaq_for}  \n**기관:** {kosdaq_inst}")
 
     with c3:
-        with st.container(border=True):
+        with st.container(border=True, height=BOX_HEIGHT):
             if usdkrw_val is not None:
                 st.metric("원/달러 환율", f"{usdkrw_val:,.2f}원", f"{usdkrw_pct:+.2f}%")
             else:
                 st.metric("원/달러 환율", "데이터 없음")
-            st.caption("USD/KRW 기준")
+            st.caption("USD/KRW 기준  \nYahoo Finance")
 
     with c4:
-        with st.container(border=True):
+        with st.container(border=True, height=BOX_HEIGHT):
             if tnx_val is not None:
                 st.metric("미국 10년물 국채금리 (%)", f"{tnx_val:,.2f}%", f"{tnx_pct:+.2f}%")
             else:
                 st.metric("미국 10년물 국채금리 (%)", "데이터 없음")
-            st.caption("US 10Y Treasury Yield")
+            st.caption("US 10Y Treasury Yield  \nYahoo Finance")
 
     st.divider()
     st.subheader("최근 6개월 필라델피아 반도체 지수 추이")
@@ -99,4 +94,5 @@ def show_dashboard():
     st.line_chart(sox_data)
 
 show_dashboard()
+
 
