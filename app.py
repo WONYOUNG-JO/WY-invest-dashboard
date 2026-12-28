@@ -71,7 +71,6 @@ def get_kr_10y_bond():
         if exday_el:
             diff_text = exday_el.get_text(strip=True).replace(",", "")
             diff = float(diff_text)
-            # 하락(ico.down 또는 blind 텍스트) 여부 확인
             exday_p = soup.select_one("p.no_exday")
             if exday_p and ("하락" in exday_p.get_text() or "down" in str(exday_p)):
                 diff = -abs(diff)
@@ -207,4 +206,5 @@ def show_dashboard():
     st.line_chart(sox_data)
 
 show_dashboard()
+
 
