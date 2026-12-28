@@ -1,3 +1,4 @@
+import math
 import os
 import streamlit as st
 import yfinance as yf
@@ -10,6 +11,158 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
+
+# ==================== [탭 2] 관심 ETF list (퇴직연금 포트폴리오) ====================
+WATCHLIST_ETFS = [
+    ("TIGER 미국달러단기채권액티브", "329750.KS", 15),
+    ("ACE 미국30년국채액티브", "453850.KS", 15),
+    ("PLUS 자사주매입고배당주", "0098N0.KS", 3),
+    ("TIGER 지주회사", "307520.KS", 3),
+    ("TIGER 기술이전바이오액티브", "0015B0.KS", 1),
+    ("KODEX 삼성그룹", "102780.KS", 1),
+    ("PLUS AI반도체소부장액티브", "445290.KS", 1),
+    ("TIGER 반도체TOP10", "396500.KS", 1),
+    ("TIGER 코리아휴머노이드로봇산업", "0148J0.KS", 1),
+    ("TIGER 미국테크TOP10 INDXX", "381170.KS", 1),
+    ("KODEX 미국우주항공", "446720.KS", 1),
+    ("TIGER 미국S&P500배당귀족", "429000.KS", 1),
+    ("ACE KRX금현물", "411060.KS", 1),
+    ("PLUS 고배당주채권혼합", "251600.KS", 1),
+]
+
+# ==================== [탭 3] 관심종목 (개인투자) 8종 ====================
+WATCHLIST_STOCKS = {
+    "삼성전자": "005930.KS",
+    "삼성전자우": "005935.KS",
+    "경방": "000050.KS",
+    "SK텔레콤": "017670.KS",
+    "LS": "006260.KS",
+    "셀트리온": "068270.KS",
+    "현대위아": "011210.KS",
+    "삼성전기": "009150.KS",
+}
+
+# ==================== [탭 4] 하워드 막스 사이클 & 개인 전략 메모 (여기만 수정하면 바로 반영) ====================
+CURRENT_CYCLE_POINT = "e"          # a ~ h 중 현재 시장 위치 (WY 판단)
+CYCLE_UPDATED_DATE = "2026-12-28"  # 메모/사이클 업데이트 날짜
+CYCLE_IMAGE_PATH = "assets/market_cycle.jpg"
+
+WY_MEMO_CARDS = [
+    {
+        "icon": "🧭",
+        "title": "현재 판단 & 포지션",
+        "accent": "#1B365D",
+        "body": (
+            "단기·장기채권 및 현금 중심 방어, 상법개정 수혜 ETF"
+            "(자사주매입고배당주·지주회사) 2~3%, 기술·반도체·로봇 ETF는 최소 비중 유지"
+        ),
+    },
+    {
+        "icon": "⚡",
+        "title": "전환 트리거 / 다음 액션",
+        "accent": "#0F766E",
+        "body": (
+            "2027년 초 조정 → 채권 금리 안정 및 순유동성 확장 추세 확인 시 "
+            "기술·반도체·로봇 ETF 비중 확대 검토"
+        ),
+    },
+    {
+        "icon": "🔄",
+        "title": "리스크 & 섹터 순환매 메모",
+        "accent": "#B45309",
+        "body": (
+            "M2 YoY 착시 주의(순유동성·HY 스프레드 동반 확인), "
+            "저PBR 가치주/배당 → 반도체·AI → 바이오 → 피지컬 AI 순 수급 관찰"
+        ),
+    },
+]
+
+WY_MEMO_HISTORY = [
+    (
+        "2026-12-28",
+        "e (약세장 2단계)",
+        "현재는 단기채권, 장기채권 그리고 현금 위주로 퇴직연금을 구성하고 있고, "
+        "상법개정으로 인한 수혜주의 ETF (자사주매입고배당주와 지주회사 ETF)만 아주 약간 높은 금액을(2~3%) 구성하고 있으며, "
+        "반도체와 로봇을 포함한 기술 중심의 ETF는 최소 금액의 비중 (거의 없음) 만 보유하고 지켜보고 있습니다. "
+        "2027년 초 시장의 조정으로 인해 채권 금리가 조정되고 유동성이 늘어나는 추세를 보고 다시 기술 중심의 ETF를 공격적으로 매수할 예정입니다. "
+        "그리고 순환매를 생각하여 다른 ETF를 지켜보고 있으며, 추가로 관심 ETF 발견 시, 업데이트 할 예정입니다.",
+    ),
+]
+
+CYCLE_STAGE_INFO = {
+    "a": {
+        "phase": "강세장 1단계 (Bull Stage 1)",
+        "short": "강세장 1단계 · 회복 초입",
+        "summary": "과도하게 침체된 최저점 또는 '저점'에서 중간지점으로 회복하는 구간입니다.",
+        "psychology": "대단히 통찰력 있는 소수만이 상황이 좋아질 것이라고 믿을 때",
+        "guide": "비관론이 남아 있을 때 저평가 우량자산·실적 회복주 분할 접근을 검토하는 구간",
+        "quote": "",
+        "color": "#EF4444",
+    },
+    "b": {
+        "phase": "강세장 2단계 (Bull Stage 2)",
+        "short": "강세장 2단계 · 개선 인식",
+        "summary": "중간지점을 지나 최고점 또는 '고점'으로 계속 움직이는 구간입니다.",
+        "psychology": "대부분의 투자자들이 개선이 실제로 일어나고 있다는 사실을 깨달을 때",
+        "guide": "추세를 따라가되 밸류에이션 과열·신용 스프레드 축소 속도를 함께 점검",
+        "quote": "",
+        "color": "#DC2626",
+    },
+    "c": {
+        "phase": "강세장 3단계 (Bull Stage 3 · 고점)",
+        "short": "강세장 3단계 · 최고점",
+        "summary": "사이클의 고점(최고점) 구간으로, 낙관론과 위험 선호가 극대화된 시점입니다.",
+        "psychology": "모든 사람들이 상황이 영원히 나아질 것이라고 결론지을 때",
+        "guide": "기대수익은 낮아지고 하락 리스크가 커지는 구간 → 방어적 비중 관리 및 현금 확보",
+        "quote": "\"처음에는 혁신가, 그다음은 모방자, 마지막은 멍청이다.\" — 워런 버핏",
+        "color": "#991B1B",
+    },
+    "d": {
+        "phase": "약세장 1단계 (Bear Stage 1)",
+        "short": "약세장 1단계 · 고점 조정",
+        "summary": "고점에서 중간지점 또는 장기 평균으로 하향 조정되는 초기 구간입니다.",
+        "psychology": "만연한 낙관주의에도 불구하고 몇몇 신중한 투자자들이 상황이 언제나 장밋빛일 수는 없다는 사실을 인식할 때",
+        "guide": "추격 매수를 자제하고, 금리·유동성·이익 추정치의 균열 여부를 먼저 확인",
+        "quote": "",
+        "color": "#3B82F6",
+    },
+    "e": {
+        "phase": "약세장 2단계 (Bear Stage 2)",
+        "short": "약세장 2단계 · 악화 인식",
+        "summary": "중간지점을 지나 새로운 저점으로 하향 이동이 지속되는 구간입니다.",
+        "psychology": "대부분의 투자자들이 상황이 나빠지고 있음을 인식할 때",
+        "guide": "성급한 몰빵 대신 채권·현금 방어를 유지하며, 유동성 반등 및 신용 스프레드 진정 신호를 대기",
+        "quote": "",
+        "color": "#2563EB",
+    },
+    "f": {
+        "phase": "약세장 3단계 (Bear Stage 3 · 저점)",
+        "short": "약세장 3단계 · 최저점",
+        "summary": "사이클의 저점(최저점) 구간으로, 공포와 투매 심리가 극대화된 시점입니다.",
+        "psychology": "모든 사람들이 상황이 더 나빠지기만 할 거라고 확신하는 때",
+        "guide": "가격 대비 가치가 가장 유리해지기 쉬운 구간 → 준비된 현금으로 단계적 분할 매수 검토",
+        "quote": "\"현명한 사람이 처음에 하는 일을 바보는 마지막에 한다.\"",
+        "color": "#1E3A8A",
+    },
+    "g": {
+        "phase": "회복 구간 (Recovery)",
+        "short": "회복 · 저점 → 중간지점",
+        "summary": "다시 저점에서 장기 평균(중간지점)으로 회복하며 새 사이클의 출발을 준비합니다.",
+        "psychology": "극단적 공포가 잦아들고, 과도한 할인 가격이 점차 정상화되는 시기",
+        "guide": "순유동성 확장과 하이일드 스프레드 하락 전환이 동반되는지 확인하며 주도 섹터 비중 확대",
+        "quote": "",
+        "color": "#0F766E",
+    },
+    "h": {
+        "phase": "재상승 구간 (New Expansion)",
+        "short": "재상승 · 중간지점 → 신고점",
+        "summary": "다시 중간지점을 지나 새로운 고점으로 상향 이동을 이어가는 구간입니다.",
+        "psychology": "새로운 사이클의 성장 서사와 기업 실적이 시장을 견인하는 시기",
+        "guide": "핵심 성장 자산 보유를 유지하되 과열 신호(금리·신용·밸류)를 주기적으로 재점검",
+        "quote": "",
+        "color": "#115E59",
+    },
+}
 
 # ==================== PC / 모바일 보기 모드 상태 초기화 (?mode=mobile 지원) ====================
 def _get_initial_mode():
@@ -51,6 +204,9 @@ if "state_chart_period" not in st.session_state:
     st.session_state["state_chart_period"] = "1y"
 if "state_fin_mode" not in st.session_state:
     st.session_state["state_fin_mode"] = "연간"
+if "state_cycle_focus" not in st.session_state:
+    pt_init = CURRENT_CYCLE_POINT.lower()
+    st.session_state["state_cycle_focus"] = pt_init if pt_init in CYCLE_STAGE_INFO else "e"
 
 def _sync_state(widget_key, state_key):
     st.session_state[state_key] = st.session_state[widget_key]
@@ -63,11 +219,11 @@ st.markdown(
         color-scheme: light !important;
     }
 
-    /* 안 2: 언더라인 리포트형 상단 탭 디자인 (3개 탭 동일 가로 크기 + 중앙 정렬) */
+    /* 안 2: 언더라인 리포트형 상단 탭 디자인 (4개 탭 동일 가로 크기 + 중앙 정렬) */
     div[data-testid="stTabs"] [data-baseweb="tab-list"] {
         display: flex !important;
         width: 100% !important;
-        gap: 16px !important;
+        gap: 12px !important;
         background-color: transparent !important;
         border-bottom: 1.5px solid #CBD5E1 !important;
         padding: 0px !important;
@@ -77,14 +233,15 @@ st.markdown(
         flex: 1 1 0px !important;
         justify-content: center !important;
         height: 46px !important;
-        padding: 0px 12px 8px 12px !important;
+        padding: 0px 8px 8px 8px !important;
         background-color: transparent !important;
         border: none !important;
         border-bottom: 3.5px solid transparent !important;
         color: #64748B !important;
-        font-size: 16px !important;
+        font-size: 15.5px !important;
         font-weight: 600 !important;
         letter-spacing: -0.2px !important;
+        white-space: nowrap !important;
         transition: all 0.15s ease !important;
     }
     div[data-testid="stTabs"] [data-baseweb="tab"]:hover {
@@ -104,11 +261,14 @@ st.markdown(
         background-color: transparent !important;
     }
 
-    /* 큰 그룹 프레임 (국내/미국/코인·금/글로벌 유동성) */
+    /* 큰 그룹 프레임 (국내/미국/코인·금/글로벌 유동성/탭4 섹션) */
     div[class*="st-key-group_kr"],
     div[class*="st-key-group_us"],
     div[class*="st-key-group_alt"],
-    div[class*="st-key-group_liq"] {
+    div[class*="st-key-group_liq"],
+    div[class*="st-key-group_sig"],
+    div[class*="st-key-group_cycle"],
+    div[class*="st-key-group_memo"] {
         border: 1.5px solid #CBD5E1 !important;
         border-radius: 16px !important;
         padding: 18px 20px 14px 20px !important;
@@ -179,31 +339,207 @@ st.markdown(
     .pill-us { background-color: #0F766E; color: #FFFFFF; }
     .pill-alt { background-color: #B45309; color: #FFFFFF; }
     .pill-liq { background-color: #3730A3; color: #FFFFFF; }
+    .pill-sig { background-color: #0F172A; color: #FFFFFF; }
+    .pill-cyc { background-color: #4338CA; color: #FFFFFF; }
+    .pill-memo { background-color: #1B365D; color: #FFFFFF; }
 
-    /* WY 코멘트 메모 박스 */
-    .wy-comment-box {
-        background-color: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-left: 4px solid #1B365D;
-        border-radius: 10px;
-        padding: 14px 18px;
-        margin: 10px 0 16px 0;
-        color: #334155;
-        font-size: 14px;
-        line-height: 1.65;
+    /* 탭 4: 신호등 종합 요약 배지 & 카드 */
+    .sig-summary-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #1E293B;
+        margin-bottom: 10px;
     }
-    .wy-comment-title {
+    .sig-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .sig-pill-green { background-color: #DCFCE7; color: #166534; }
+    .sig-pill-yellow { background-color: #FEF3C7; color: #92400E; }
+    .sig-pill-red { background-color: #FEE2E2; color: #991B1B; }
+    .sig-pill-gray { background-color: #E2E8F0; color: #475569; }
+    .sig-pill-verdict {
+        background-color: #1B365D;
+        color: #FFFFFF;
+        padding: 4px 12px;
+    }
+
+    .sig-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-top: 4px solid #94A3B8;
+        border-radius: 12px;
+        padding: 13px 14px 11px 14px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        min-height: 132px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        margin-bottom: 10px;
+        box-sizing: border-box;
+    }
+    .sig-card-green { border-top-color: #16A34A; }
+    .sig-card-yellow { border-top-color: #D97706; }
+    .sig-card-red { border-top-color: #DC2626; }
+    .sig-card-gray { border-top-color: #94A3B8; }
+    .sig-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 6px;
+    }
+    .sig-name {
+        font-size: 13px;
+        font-weight: 700;
+        color: #1E293B;
+        line-height: 1.25;
+    }
+    .sig-badge {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+    .sig-val-row {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+    }
+    .sig-val {
+        font-size: 21px;
+        font-weight: 800;
+        color: #0F172A;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.15;
+    }
+    .sig-delta {
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+        font-variant-numeric: tabular-nums;
+    }
+    .sig-foot {
+        font-size: 11px;
+        color: #64748B;
+        line-height: 1.38;
+        border-top: 1px dashed #E2E8F0;
+        padding-top: 6px;
+    }
+
+    /* 탭 4: 사이클 단계 해설 & 전략 메모 카드 */
+    .cycle-detail-card {
+        background-color: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-left: 5px solid #2563EB;
+        border-radius: 12px;
+        padding: 14px 16px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        margin-top: 6px;
+    }
+    .cycle-detail-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+    }
+    .cycle-pt-chip {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 999px;
+        color: #FFFFFF;
+        font-size: 12px;
+        font-weight: 800;
+    }
+    .cycle-now-tag {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background-color: #EFF6FF;
+        color: #1D4ED8;
+        border: 1px solid #BFDBFE;
+        font-size: 11px;
+        font-weight: 700;
+    }
+    .cycle-detail-title {
+        font-size: 15px;
+        font-weight: 800;
+        color: #0F172A;
+    }
+    .cycle-detail-row {
+        font-size: 13px;
+        color: #334155;
+        line-height: 1.55;
+        margin-bottom: 7px;
+    }
+    .cycle-detail-label {
         font-weight: 700;
         color: #1B365D;
-        font-size: 13px;
-        margin-bottom: 4px;
-        letter-spacing: -0.1px;
     }
-    .wy-comment-date {
-        font-size: 11px;
-        font-weight: 400;
-        color: #64748B;
-        margin-left: 6px;
+    .cycle-quote {
+        margin-top: 8px;
+        padding: 8px 11px;
+        background-color: #F8FAFC;
+        border-left: 3px solid #64748B;
+        border-radius: 6px;
+        font-size: 12.5px;
+        color: #334155;
+        font-style: italic;
+    }
+    .memo-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-left: 4px solid #1B365D;
+        border-radius: 12px;
+        padding: 14px 16px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        min-height: 118px;
+        height: 100%;
+        box-sizing: border-box;
+        margin-bottom: 8px;
+    }
+    .memo-card-title {
+        font-size: 13.5px;
+        font-weight: 800;
+        color: #1B365D;
+        margin-bottom: 6px;
+    }
+    .memo-card-body {
+        font-size: 13.5px;
+        color: #334155;
+        line-height: 1.62;
+    }
+    .memo-hist-item {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        padding: 10px 14px;
+        margin-bottom: 8px;
+        font-size: 13px;
+        color: #334155;
+        line-height: 1.6;
+    }
+    .memo-hist-meta {
+        font-size: 12px;
+        font-weight: 700;
+        color: #1B365D;
+        margin-bottom: 4px;
     }
 
     /* 강화된 커스텀 ETF / 재무제표 / 리포트 테이블 스타일 */
@@ -407,22 +743,25 @@ if is_mobile:
         div[class*="st-key-mode_switch_box"] div[role="radiogroup"] {
             justify-content: flex-start !important;
         }
-        /* 모바일 상단 탭 축소 및 한 줄 유지 */
+        /* 모바일 상단 4개 탭 축소 및 한 줄 유지 */
         div[data-testid="stTabs"] [data-baseweb="tab-list"] {
-            gap: 4px !important;
+            gap: 2px !important;
             margin-bottom: 12px !important;
         }
         div[data-testid="stTabs"] [data-baseweb="tab"] {
             height: 40px !important;
-            padding: 0px 4px 6px 4px !important;
-            font-size: 13px !important;
+            padding: 0px 2px 6px 2px !important;
+            font-size: 12px !important;
             white-space: nowrap !important;
         }
         /* 그룹 박스 여백 축소 */
         div[class*="st-key-group_kr"],
         div[class*="st-key-group_us"],
         div[class*="st-key-group_alt"],
-        div[class*="st-key-group_liq"] {
+        div[class*="st-key-group_liq"],
+        div[class*="st-key-group_sig"],
+        div[class*="st-key-group_cycle"],
+        div[class*="st-key-group_memo"] {
             padding: 12px 10px 10px 10px !important;
             border-radius: 14px !important;
             margin-bottom: 12px !important;
@@ -467,7 +806,7 @@ if is_mobile:
         div[class*="st-key-mob_3col"] [data-testid="stMetricDelta"] {
             font-size: 11px !important;
         }
-        /* 비율 유지형 가로 행 (타임스탬프/새로고침, 재무제표 제목/라디오) */
+        /* 비율 유지형 가로 행 */
         div[class*="st-key-mob_row"] div[data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
@@ -536,10 +875,51 @@ if is_mobile:
             padding: 12px 10px !important;
             margin-bottom: 10px !important;
         }
-        .wy-comment-box {
+        /* 모바일 탭 4 신호등 & 메모 컴팩트 */
+        .sig-summary-bar {
+            justify-content: flex-start !important;
+            gap: 5px !important;
+        }
+        .sig-pill {
+            font-size: 11px !important;
+            padding: 3px 8px !important;
+        }
+        .sig-card {
+            padding: 10px 10px 8px 10px !important;
+            min-height: 122px !important;
+            margin-bottom: 8px !important;
+        }
+        .sig-name {
+            font-size: 11.5px !important;
+        }
+        .sig-badge {
+            font-size: 10px !important;
+            padding: 1px 6px !important;
+        }
+        .sig-val {
+            font-size: 17px !important;
+        }
+        .sig-delta {
+            font-size: 10.5px !important;
+        }
+        .sig-foot {
+            font-size: 10px !important;
+        }
+        .cycle-detail-card {
+            padding: 11px 12px !important;
+        }
+        .cycle-detail-row {
+            font-size: 12px !important;
+        }
+        .memo-card {
+            padding: 11px 12px !important;
+            min-height: auto !important;
+        }
+        .memo-card-title {
             font-size: 12.5px !important;
-            padding: 10px 12px !important;
-            margin: 4px 0 6px 0 !important;
+        }
+        .memo-card-body {
+            font-size: 12.5px !important;
         }
         /* 모바일 관심 ETF 압축 테이블 (종목명·현재가·전일·1M·6M·보유) */
         table.etf-mob-table {
@@ -623,46 +1003,6 @@ if is_mobile:
         unsafe_allow_html=True,
     )
 
-# ==================== [탭 2] 관심 ETF list (퇴직연금 포트폴리오) ====================
-WATCHLIST_ETFS = [
-    ("TIGER 미국달러단기채권액티브", "329750.KS", 15),
-    ("ACE 미국30년국채액티브", "453850.KS", 15),
-    ("PLUS 자사주매입고배당주", "0098N0.KS", 3),
-    ("TIGER 지주회사", "307520.KS", 3),
-    ("TIGER 기술이전바이오액티브", "0015B0.KS", 1),
-    ("KODEX 삼성그룹", "102780.KS", 1),
-    ("PLUS AI반도체소부장액티브", "445290.KS", 1),
-    ("TIGER 반도체TOP10", "396500.KS", 1),
-    ("TIGER 코리아휴머노이드로봇산업", "0148J0.KS", 1),
-    ("TIGER 미국테크TOP10 INDXX", "381170.KS", 1),
-    ("KODEX 미국우주항공", "446720.KS", 1),
-    ("TIGER 미국S&P500배당귀족", "429000.KS", 1),
-    ("ACE KRX금현물", "411060.KS", 1),
-    ("PLUS 고배당주채권혼합", "251600.KS", 1),
-]
-
-# ==================== [탭 3] 관심종목 (개인투자) 8종 ====================
-WATCHLIST_STOCKS = {
-    "삼성전자": "005930.KS",
-    "삼성전자우": "005935.KS",
-    "경방": "000050.KS",
-    "SK텔레콤": "017670.KS",
-    "LS": "006260.KS",
-    "셀트리온": "068270.KS",
-    "현대위아": "011210.KS",
-    "삼성전기": "009150.KS",
-}
-
-# WY 코멘트 및 업데이트 날짜
-WY_COMMENT_DATE = "updated on 28th Dec"
-WY_COMMENT = (
-    "현재는 단기채권, 장기채권 그리고 현금 위주로 퇴직연금을 구성하고 있고, "
-    "상법개정으로 인한 수혜주의 ETF (자사주매입고배당주와 지주회사 ETF)만 아주 약간 높은 금액을(2~3%) 구성하고 있으며, "
-    "반도체와 로봇을 포함한 기술 중심의 ETF는 최소 금액의 비중 (거의 없음) 만 보유하고 지켜보고 있습니다. "
-    "2027년 초 시장의 조정으로 인해 채권 금리가 조정되고 유동성이 늘어나는 추세를 보고 다시 기술 중심의 ETF를 공격적으로 매수할 예정입니다. "
-    "그리고 순환매를 생각하여 다른 ETF를 지켜보고 있으며, 추가로 관심 ETF 발견 시, 업데이트 할 예정입니다."
-)
-
 # ==================== 상단 제목 + PC/모바일 전환 스위치 ====================
 mode_idx = 1 if is_mobile else 0
 if is_mobile:
@@ -701,7 +1041,7 @@ else:
                 key="view_mode_radio",
                 on_change=_on_mode_change,
             )
-    st.write("상단 3개 탭을 눌러 화면을 전환할 수 있습니다. 데이터는 **5분마다 자동으로** 업데이트됩니다.")
+    st.write("상단 4개 탭을 눌러 화면을 전환할 수 있습니다. 데이터는 **5분마다 자동으로** 업데이트됩니다.")
 
 # ==================== 공용 유틸 함수 ====================
 def colorize_supply(val_str):
@@ -743,7 +1083,7 @@ def fetch_price(symbol):
         pass
     return None, None, None
 
-# 안전한 날짜 필터링 헬퍼 (빈 Series / RangeIndex 비교 TypeError 방지)
+# 안전한 날짜 필터링 헬퍼
 def filter_since(s, cutoff_dt):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     if s is None or s.empty or not isinstance(s.index, pd.DatetimeIndex):
@@ -904,7 +1244,7 @@ def load_liquidity_data(api_key):
         }
     return _load_liquidity_data_cached(api_key)
 
-# 네이버 금융 모바일 API: 시총·PER·PBR·배당률·평균목표가·투자의견 + 개별 리포트 목록(링크 포함) 조회
+# 네이버 금융 모바일 API
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     out = {
@@ -917,7 +1257,6 @@ def fetch_naver_stock_summary(clean_code):
         "report_date": None,
         "reports": [],
     }
-
     try:
         url = f"https://m.stock.naver.com/api/stock/{clean_code}/integration"
         res = requests.get(url, headers=headers, timeout=5)
@@ -980,7 +1319,6 @@ def fetch_naver_stock_summary(clean_code):
                     out["report_date"] = out["reports"][0]["date"]
     except Exception:
         pass
-
     return out
 
 def fetch_naver_etf_full(clean_code):
@@ -1026,7 +1364,6 @@ def fetch_naver_etf_full(clean_code):
         pass
     return price_str, r1d, r1w, r1m, r6m, r1y
 
-# 한국 10년물 국채금리 (병렬 로드된 FRED API 결과 우선 → 실패/미설정 시 국고채 ETF 폴백)
 def get_kr_10y_bond(kr10y_series=None, kr10y_err=None):
     if kr10y_series is not None and len(kr10y_series) >= 2:
         last_val = kr10y_series.iloc[-1]
@@ -1065,7 +1402,6 @@ def fmt_hold_cell(weight):
     else:
         return "<span class='hold-dot hold-low' title='5% 미만'></span>"
 
-# ETF 원시 데이터만 캐싱 (PC/모바일 전환 시 재조회 없이 즉시 테이블 재생성)
 @st.cache_data(ttl=240, show_spinner=False)
 def fetch_etf_rows_cached(item_list):
     rows = []
@@ -1150,7 +1486,7 @@ def build_etf_html_table(item_list, mobile_view=False):
             "</table></div>"
         )
 
-    # PC: 전체 9열 테이블 (기존 그대로 유지)
+    # PC: 전체 9열 테이블
     for r in rows:
         rows_html.append(
             f"<tr>"
@@ -1188,7 +1524,6 @@ def build_etf_html_table(item_list, mobile_view=False):
         "</table></div>"
     )
 
-# 탭 3 종목 데이터 묶음 캐싱 (4분 TTL — 모드/봉/연간·분기 전환 시 즉시 반응)
 @st.cache_data(ttl=240, show_spinner=False)
 def load_stock_bundle_cached(ticker_sym, clean_code, is_kr_stock):
     tk = yf.Ticker(ticker_sym)
@@ -1274,6 +1609,449 @@ def get_row_val_from_df(df, row_names, col_idx):
                 return float(val)
     return None
 
+# ==================== [탭 4 전용] 신호등 판정 & 하워드 막스 사이클 차트 ====================
+def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
+    items = []
+
+    # 1) 미국 10년물 국채금리 (사용자 지정: <4.5 우호 / 4.5~5.0 중립 / >=5.0 경계)
+    if tnx_val is not None and not pd.isna(tnx_val):
+        st_code = "green" if tnx_val < 4.5 else ("yellow" if tnx_val < 5.0 else "red")
+        items.append({
+            "name": "미국 10년물 국채금리",
+            "value": f"{tnx_val:,.2f}%",
+            "delta": f"전일 {tnx_diff:+.2f}%p" if tnx_diff is not None else "",
+            "status": st_code,
+            "rule": "🟢 <4.5% · 🟡 4.5~5.0% · 🔴 ≥5.0%",
+            "note": "성장주 할인율 부담 체크 (Yahoo Finance)",
+        })
+    else:
+        items.append({
+            "name": "미국 10년물 국채금리",
+            "value": "데이터 없음",
+            "delta": "",
+            "status": "gray",
+            "rule": "🟢 <4.5% · 🟡 4.5~5.0% · 🔴 ≥5.0%",
+            "note": "Yahoo Finance",
+        })
+
+    # 2) 원/달러 환율 (<1,350 우호 / 1,350~1,450 중립 / >=1,450 경계)
+    if usdkrw_val is not None and not pd.isna(usdkrw_val):
+        st_code = "green" if usdkrw_val < 1350 else ("yellow" if usdkrw_val < 1450 else "red")
+        items.append({
+            "name": "원/달러 환율",
+            "value": f"{usdkrw_val:,.1f}원",
+            "delta": f"전일 {usdkrw_pct:+.2f}%" if usdkrw_pct is not None else "",
+            "status": st_code,
+            "rule": "🟢 <1,350 · 🟡 1,350~1,450 · 🔴 ≥1,450",
+            "note": "국내 외국인 수급 환경 체크 (Yahoo Finance)",
+        })
+    else:
+        items.append({
+            "name": "원/달러 환율",
+            "value": "데이터 없음",
+            "delta": "",
+            "status": "gray",
+            "rule": "🟢 <1,350 · 🟡 1,350~1,450 · 🔴 ≥1,450",
+            "note": "Yahoo Finance",
+        })
+
+    # 3) 연준 순유동성 (4주 변화 기준)
+    nl_s = liq.get("net_liq")
+    if nl_s is not None and len(nl_s) >= 5 and isinstance(nl_s.index, pd.DatetimeIndex):
+        nl_last = float(nl_s.iloc[-1])
+        nl_chg4 = float(nl_last - nl_s.iloc[-5])
+        nl_dt = nl_s.index[-1].strftime("%y.%m.%d")
+        st_code = "green" if nl_chg4 > 0.05 else ("yellow" if nl_chg4 >= -0.05 else "red")
+        items.append({
+            "name": "연준 순유동성 (4주)",
+            "value": f"${nl_last:,.2f}T",
+            "delta": f"4주 {nl_chg4:+.2f}T",
+            "status": st_code,
+            "rule": "🟢 >+0.05T · 🟡 ±0.05T · 🔴 <-0.05T",
+            "note": f"주간 ({nl_dt}) · 방향성(확장/축소)",
+        })
+    else:
+        items.append({
+            "name": "연준 순유동성 (4주)",
+            "value": "데이터 없음",
+            "delta": "",
+            "status": "gray",
+            "rule": "🟢 >+0.05T · 🟡 ±0.05T · 🔴 <-0.05T",
+            "note": "FRED API 키 필요",
+        })
+
+    # 4) 미국 M2 YoY (3~8% 건전 확장 / 0~3 또는 >8 중립 / <0 수축 경계)
+    m2_s = liq.get("m2_yoy")
+    if m2_s is not None and len(m2_s) >= 2 and isinstance(m2_s.index, pd.DatetimeIndex):
+        m2_last = float(m2_s.iloc[-1])
+        m2_diff = float(m2_last - m2_s.iloc[-2])
+        m2_dt = m2_s.index[-1].strftime("%y.%m.%d")
+        if 3.0 <= m2_last <= 8.0:
+            st_code = "green"
+        elif m2_last < 0.0:
+            st_code = "red"
+        else:
+            st_code = "yellow"
+        items.append({
+            "name": "미국 M2 YoY",
+            "value": f"{m2_last:+.2f}%",
+            "delta": f"전월 {m2_diff:+.2f}%p",
+            "status": st_code,
+            "rule": "🟢 3~8% · 🟡 0~3% / >8% · 🔴 <0%",
+            "note": f"월간 ({m2_dt}) · 순유동성 교차 확인",
+        })
+    else:
+        items.append({
+            "name": "미국 M2 YoY",
+            "value": "데이터 없음",
+            "delta": "",
+            "status": "gray",
+            "rule": "🟢 3~8% · 🟡 0~3% / >8% · 🔴 <0%",
+            "note": "FRED API 키 필요",
+        })
+
+    # 5) M1 / M2 비율 (2020.05 정의 변경 이후 절대값 대신 3개월 변화 추세로 판정)
+    mm_s = liq.get("m1_m2")
+    if mm_s is not None and len(mm_s) >= 4 and isinstance(mm_s.index, pd.DatetimeIndex):
+        mm_last = float(mm_s.iloc[-1])
+        mm_chg3 = float(mm_last - mm_s.iloc[-4])
+        mm_dt = mm_s.index[-1].strftime("%y.%m.%d")
+        st_code = "green" if mm_chg3 >= 0.3 else ("red" if mm_chg3 <= -0.3 else "yellow")
+        items.append({
+            "name": "M1 / M2 비율 (3개월)",
+            "value": f"{mm_last:.1f}%",
+            "delta": f"3M {mm_chg3:+.2f}%p",
+            "status": st_code,
+            "rule": "🟢 ≥+0.3%p · 🟡 ±0.3%p · 🔴 ≤-0.3%p",
+            "note": f"월간 ({mm_dt}) · 20.05 정의 변경 이후 추세",
+        })
+    else:
+        items.append({
+            "name": "M1 / M2 비율 (3개월)",
+            "value": "데이터 없음",
+            "delta": "",
+            "status": "gray",
+            "rule": "🟢 ≥+0.3%p · 🟡 ±0.3%p · 🔴 ≤-0.3%p",
+            "note": "FRED API 키 필요",
+        })
+
+    # 6) 하이일드 스프레드 (<3.5% 안정 / 3.5~5.0% 주의 / >=5.0% 경계)
+    hy_s = liq.get("hy")
+    if hy_s is not None and len(hy_s) >= 2 and isinstance(hy_s.index, pd.DatetimeIndex):
+        hy_last = float(hy_s.iloc[-1])
+        hy_diff = float(hy_last - hy_s.iloc[-2])
+        hy_dt = hy_s.index[-1].strftime("%y.%m.%d")
+        st_code = "green" if hy_last < 3.5 else ("yellow" if hy_last < 5.0 else "red")
+        items.append({
+            "name": "하이일드 스프레드",
+            "value": f"{hy_last:.2f}%",
+            "delta": f"전일 {hy_diff:+.2f}%p",
+            "status": st_code,
+            "rule": "🟢 <3.5% · 🟡 3.5~5.0% · 🔴 ≥5.0%",
+            "note": f"일간 ({hy_dt}) · 급등 시 역발상 관찰",
+        })
+    else:
+        items.append({
+            "name": "하이일드 스프레드",
+            "value": "데이터 없음",
+            "delta": "",
+            "status": "gray",
+            "rule": "🟢 <3.5% · 🟡 3.5~5.0% · 🔴 ≥5.0%",
+            "note": "FRED API 키 필요",
+        })
+
+    # 7) 시카고 연은 금융환경지수 (NFCI: <-0.20 완화 / -0.20~0.0 중립 / >0 긴축)
+    nf_s = liq.get("nfci")
+    if nf_s is not None and len(nf_s) >= 2 and isinstance(nf_s.index, pd.DatetimeIndex):
+        nf_last = float(nf_s.iloc[-1])
+        nf_diff = float(nf_last - nf_s.iloc[-2])
+        nf_dt = nf_s.index[-1].strftime("%y.%m.%d")
+        st_code = "green" if nf_last < -0.20 else ("yellow" if nf_last <= 0.0 else "red")
+        items.append({
+            "name": "금융환경지수 (NFCI)",
+            "value": f"{nf_last:+.2f}",
+            "delta": f"전주 {nf_diff:+.2f}",
+            "status": st_code,
+            "rule": "🟢 <-0.20 · 🟡 -0.20~0.0 · 🔴 >0.0",
+            "note": f"주간 ({nf_dt}) · 0 미만 완화 구간",
+        })
+    else:
+        items.append({
+            "name": "금융환경지수 (NFCI)",
+            "value": "데이터 없음",
+            "delta": "",
+            "status": "gray",
+            "rule": "🟢 <-0.20 · 🟡 -0.20~0.0 · 🔴 >0.0",
+            "note": "FRED API 키 필요",
+        })
+
+    # 8) S&P 500 200일선 이격도 (>=+2% 우호 / ±2% 중립 / <=-2% 경계)
+    sp_s = liq.get("sp500")
+    if sp_s is not None and len(sp_s) >= 200 and isinstance(sp_s.index, pd.DatetimeIndex):
+        sp_last = float(sp_s.iloc[-1])
+        ma200 = float(sp_s.rolling(200).mean().iloc[-1])
+        gap_pct = ((sp_last / ma200) - 1.0) * 100
+        sp_dt = sp_s.index[-1].strftime("%y.%m.%d")
+        st_code = "green" if gap_pct >= 2.0 else ("red" if gap_pct <= -2.0 else "yellow")
+        items.append({
+            "name": "S&P 500 200일선 이격",
+            "value": f"{gap_pct:+.1f}%",
+            "delta": f"200MA {ma200:,.0f}",
+            "status": st_code,
+            "rule": "🟢 ≥+2% · 🟡 -2~+2% · 🔴 ≤-2%",
+            "note": f"일간 ({sp_dt}) · 장기 추세 필터",
+        })
+    else:
+        items.append({
+            "name": "S&P 500 200일선 이격",
+            "value": "데이터 없음",
+            "delta": "",
+            "status": "gray",
+            "rule": "🟢 ≥+2% · 🟡 -2~+2% · 🔴 ≤-2%",
+            "note": "Yahoo Finance",
+        })
+
+    return items
+
+def build_sig_card_html(item):
+    st_code = item["status"]
+    badge_map = {
+        "green": ("🟢 우호", "sig-pill-green"),
+        "yellow": ("🟡 중립", "sig-pill-yellow"),
+        "red": ("🔴 경계", "sig-pill-red"),
+        "gray": ("⚪ 대기", "sig-pill-gray"),
+    }
+    badge_txt, badge_cls = badge_map.get(st_code, badge_map["gray"])
+    delta_html = f"<span class='sig-delta'>{item['delta']}</span>" if item["delta"] else ""
+    return (
+        f"<div class='sig-card sig-card-{st_code}'>"
+        f"<div>"
+        f"<div class='sig-card-head'>"
+        f"<span class='sig-name'>{item['name']}</span>"
+        f"<span class='sig-badge {badge_cls}'>{badge_txt}</span>"
+        f"</div>"
+        f"<div class='sig-val-row'>"
+        f"<span class='sig-val'>{item['value']}</span>{delta_html}"
+        f"</div>"
+        f"</div>"
+        f"<div class='sig-foot'>{item['rule']}<br>{item['note']}</div>"
+        f"</div>"
+    )
+
+def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
+    cur = current_pt.lower() if current_pt.lower() in CYCLE_STAGE_INFO else "e"
+    foc = focus_pt.lower() if focus_pt.lower() in CYCLE_STAGE_INFO else cur
+
+    # 상승 추세선 + 사인파 결합 (고점 t≈3.28, 저점 t≈6.14)
+    n_pts = 220
+    t_min, t_max = 0.35, 9.15
+    ts = [t_min + (t_max - t_min) * i / (n_pts - 1) for i in range(n_pts)]
+    trend_fn = lambda t: 3.0 + 0.32 * t
+    curve_fn = lambda t: trend_fn(t) - 2.3 * math.cos(t)
+    ys = [curve_fn(t) for t in ts]
+    y_trend = [trend_fn(t) for t in ts]
+
+    t_peak = math.pi + 0.14
+    t_trough = 2 * math.pi - 0.14
+
+    stage_t = {
+        "a": 0.30 * math.pi,
+        "b": 0.72 * math.pi,
+        "c": t_peak,
+        "d": 1.28 * math.pi,
+        "e": 1.72 * math.pi,
+        "f": t_trough,
+        "g": 2.30 * math.pi,
+        "h": 2.75 * math.pi,
+    }
+    label_offsets = {
+        "a": (12, 18),
+        "b": (-18, -18),
+        "c": (0, -24),
+        "d": (20, -14),
+        "e": (-20, 20),
+        "f": (0, 24),
+        "g": (18, 16),
+        "h": (-14, -20),
+    }
+
+    fig = go.Figure()
+
+    # 배경 구간 음영 (강세장 / 약세장 / 회복·재상승)
+    fig.add_vrect(x0=t_min, x1=t_peak, fillcolor="rgba(220, 38, 38, 0.045)", line_width=0, layer="below")
+    fig.add_vrect(x0=t_peak, x1=t_trough, fillcolor="rgba(37, 99, 235, 0.045)", line_width=0, layer="below")
+    fig.add_vrect(x0=t_trough, x1=t_max, fillcolor="rgba(15, 118, 110, 0.045)", line_width=0, layer="below")
+
+    fig.add_vline(x=t_peak, line_dash="dot", line_color="#94A3B8", line_width=1.2)
+    fig.add_vline(x=t_trough, line_dash="dot", line_color="#94A3B8", line_width=1.2)
+
+    # 장기 평균 / 중간지점 직선
+    fig.add_trace(
+        go.Scatter(
+            x=ts,
+            y=y_trend,
+            mode="lines",
+            name="장기 평균 / 중간지점",
+            line=dict(color="#64748B", width=1.6, dash="dash"),
+            hoverinfo="skip",
+        )
+    )
+
+    # 마켓 사이클 곡선 (구간별 색상 구분)
+    bull_ts = [t for t in ts if t <= t_peak]
+    bear_ts = [t for t in ts if t_peak <= t <= t_trough]
+    rec_ts = [t for t in ts if t >= t_trough]
+
+    fig.add_trace(
+        go.Scatter(
+            x=bull_ts, y=[curve_fn(t) for t in bull_ts],
+            mode="lines", name="강세장 (a~c)",
+            line=dict(color="#DC2626", width=3.2),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=bear_ts, y=[curve_fn(t) for t in bear_ts],
+            mode="lines", name="약세장 (d~f)",
+            line=dict(color="#2563EB", width=3.2),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=rec_ts, y=[curve_fn(t) for t in rec_ts],
+            mode="lines", name="회복/재상승 (g~h)",
+            line=dict(color="#0F766E", width=3.2),
+            hoverinfo="skip",
+        )
+    )
+
+    # 8개 단계 마커 (a ~ h)
+    for k, tx in stage_t.items():
+        ty = curve_fn(tx)
+        meta = CYCLE_STAGE_INFO[k]
+        is_cur = (k == cur)
+        is_foc = (k == foc) and not is_cur
+
+        # 현재 위치 외곽 강조 링
+        if is_cur:
+            fig.add_trace(
+                go.Scatter(
+                    x=[tx], y=[ty],
+                    mode="markers",
+                    marker=dict(
+                        size=32 if not mobile_view else 26,
+                        color="rgba(37, 99, 235, 0.22)",
+                        line=dict(color="#1D4ED8", width=2.2),
+                    ),
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
+            )
+        elif is_foc:
+            fig.add_trace(
+                go.Scatter(
+                    x=[tx], y=[ty],
+                    mode="markers",
+                    marker=dict(
+                        size=28 if not mobile_view else 23,
+                        color="rgba(100, 116, 139, 0.14)",
+                        line=dict(color="#475569", width=1.6),
+                    ),
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
+            )
+
+        fig.add_trace(
+            go.Scatter(
+                x=[tx], y=[ty],
+                mode="markers+text",
+                marker=dict(
+                    size=21 if not mobile_view else 18,
+                    color=meta["color"],
+                    line=dict(color="#FFFFFF", width=2),
+                ),
+                text=[k],
+                textposition="middle center",
+                textfont=dict(color="#FFFFFF", size=11 if not mobile_view else 10, family="Arial Black"),
+                hovertemplate=(
+                    f"<b>{k} · {meta['phase']}</b><br>"
+                    f"{meta['psychology']}<extra></extra>"
+                ),
+                showlegend=False,
+            )
+        )
+
+    # 현재 위치 호출 화살표 배지 (단일 마커)
+    cx, cy = stage_t[cur], curve_fn(stage_t[cur])
+    ax_off, ay_off = label_offsets[cur]
+    fig.add_annotation(
+        x=cx,
+        y=cy,
+        text=f"<b>현재 판단 ({cur})</b>",
+        showarrow=True,
+        arrowhead=2,
+        arrowsize=1.1,
+        arrowwidth=2,
+        arrowcolor="#1B365D",
+        ax=ax_off * (1.8 if not mobile_view else 1.4),
+        ay=ay_off * (1.8 if not mobile_view else 1.5),
+        font=dict(color="#FFFFFF", size=11 if not mobile_view else 10),
+        bgcolor="#1B365D",
+        bordercolor="#FFFFFF",
+        borderwidth=1,
+        borderpad=5,
+    )
+
+    # 상단 구간 라벨
+    top_y = 8.05
+    fig.add_annotation(x=(t_min + t_peak) / 2, y=top_y, text="<b>강세장 (Bull)</b>", showarrow=False, font=dict(color="#B91C1C", size=12 if not mobile_view else 10.5))
+    fig.add_annotation(x=(t_peak + t_trough) / 2, y=top_y, text="<b>약세장 (Bear)</b>", showarrow=False, font=dict(color="#1D4ED8", size=12 if not mobile_view else 10.5))
+    fig.add_annotation(x=(t_trough + t_max) / 2, y=top_y, text="<b>새 사이클</b>", showarrow=False, font=dict(color="#0F766E", size=12 if not mobile_view else 10.5))
+
+    # 장기 평균선 설명 텍스트
+    fig.add_annotation(
+        x=4.55,
+        y=trend_fn(4.55) + 0.58,
+        text="장기 평균 (중간지점)",
+        showarrow=False,
+        font=dict(color="#475569", size=10 if not mobile_view else 9),
+    )
+
+    fig.update_layout(
+        height=275 if mobile_view else 355,
+        template="plotly_white",
+        xaxis=dict(
+            title="시간 (Time) →",
+            showticklabels=False,
+            showgrid=False,
+            zeroline=False,
+            range=[0.0, 9.5],
+            fixedrange=mobile_view,
+        ),
+        yaxis=dict(
+            title="" if mobile_view else "시장 국면 / 가격",
+            showticklabels=False,
+            showgrid=True,
+            gridcolor="#F1F5F9",
+            zeroline=False,
+            range=[1.0, 8.6],
+            fixedrange=mobile_view,
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left" if mobile_view else "right",
+            x=0 if mobile_view else 1,
+            font=dict(size=9.5 if mobile_view else 11),
+        ),
+        margin=dict(l=8, r=8, t=34, b=28),
+    )
+    return fig
+
 # ==================== 메인 대시보드 (5분마다 자동 갱신) ====================
 @st.fragment(run_every="5m")
 def show_dashboard(mobile_view=False):
@@ -1287,7 +2065,7 @@ def show_dashboard(mobile_view=False):
                 if st.button("🔄 새로고침", use_container_width=True):
                     st.cache_data.clear()
                     st.rerun(scope="fragment")
-        tab1, tab2, tab3 = st.tabs(["📊 시장 지표", "⭐ 관심 ETF", "📌 관심종목"])
+        tab1, tab2, tab3, tab4 = st.tabs(["📊 시장", "⭐ ETF", "📌 종목", "🧭 인사이트"])
     else:
         col_time, col_btn = st.columns([4, 1])
         with col_time:
@@ -1296,7 +2074,12 @@ def show_dashboard(mobile_view=False):
             if st.button("🔄 지금 새로고침"):
                 st.cache_data.clear()
                 st.rerun(scope="fragment")
-        tab1, tab2, tab3 = st.tabs(["📊 주요 시장 지표", "⭐ 관심 ETF (퇴직연금)", "📌 관심종목 (개인투자)"])
+        tab1, tab2, tab3, tab4 = st.tabs([
+            "📊 주요 시장 지표",
+            "⭐ 관심 ETF (퇴직연금)",
+            "📌 관심종목 (개인투자)",
+            "🧭 투자 인사이트",
+        ])
 
     # ==================== [시트 1] 주요 시장 지표 ====================
     with tab1:
@@ -1456,7 +2239,7 @@ def show_dashboard(mobile_view=False):
                         st.metric("금 선물 (Gold)", f"${gold_val:,.2f}" if gold_val is not None else "데이터 없음", f"{gold_pct:+.2f}%" if gold_pct is not None else None)
                         st.caption("COMEX Gold Futures (oz)  \nYahoo Finance")
 
-        # ==================== [시트 1 하단] 글로벌 유동성 (FRED 공식 API · 병렬 조회) ====================
+        # --- 글로벌 유동성 (FRED 공식 API · 병렬 조회) ---
         liq_periods = ["1년", "3년", "5년"]
         liq_modes = ["하이일드 스프레드 vs M2 YoY", "M1/M2 비율 vs 금융환경지수(NFCI)"]
         liq_p_idx = liq_periods.index(st.session_state["state_liq_period"])
@@ -1567,7 +2350,6 @@ def show_dashboard(mobile_view=False):
 
                 st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
 
-                # 유동성 차트 기간 필터링
                 yr_num = {"1년": 1, "3년": 3, "5년": 5}[liq_years]
                 cutoff_dt = pd.Timestamp.now() - pd.DateOffset(years=yr_num)
                 plotly_cfg = {"displayModeBar": False} if mobile_view else {}
@@ -1691,7 +2473,6 @@ def show_dashboard(mobile_view=False):
                     else:
                         st.info("유동성 차트 데이터를 불러오지 못했습니다.")
                 else:
-                    # PC: 차트 헤더 행을 한 줄로 분리해 두 그래프의 상·하단 높이를 동일하게 정렬
                     hdr_l, hdr_r = st.columns(2, vertical_alignment="center")
                     with hdr_l:
                         st.markdown(
@@ -1726,23 +2507,13 @@ def show_dashboard(mobile_view=False):
                         else:
                             st.info("유동성 차트 데이터를 불러오지 못했습니다.")
 
-    # ==================== [시트 2] 관심 ETF (퇴직연금) ====================
+    # ==================== [시트 2] 관심 ETF (퇴직연금) — 코멘트 제거, 테이블 집중 ====================
     with tab2:
         if mobile_view:
-            st.markdown("<div style='font-size:15px; font-weight:700; color:#0F172A; margin-bottom:6px;'>⭐ 관심 ETF (퇴직연금)</div>", unsafe_allow_html=True)
-            with st.expander(f"📝 WY 포트폴리오 코멘트 ({WY_COMMENT_DATE})", expanded=False):
-                st.markdown(f"<div class='wy-comment-box'>{WY_COMMENT}</div>", unsafe_allow_html=True)
+            st.markdown("<div style='font-size:15px; font-weight:700; color:#0F172A; margin-bottom:4px;'>⭐ 관심 ETF (퇴직연금)</div>", unsafe_allow_html=True)
             st.caption("1M(21일)·6M(126일) 근사 &nbsp;|&nbsp; 🟩10%↑ 🟨5%↑ 🟧5%미만")
         else:
             st.subheader("⭐ 관심 ETF list (퇴직연금 포트폴리오)")
-            st.markdown(
-                f"<div class='wy-comment-box'>"
-                f"<div class='wy-comment-title'>📝 WY 포트폴리오 코멘트"
-                f"<span class='wy-comment-date'>{WY_COMMENT_DATE}</span></div>"
-                f"{WY_COMMENT}"
-                f"</div>",
-                unsafe_allow_html=True,
-            )
             st.caption(
                 "거래일 기준 근사치: 1 week(5일) · 1 month(21일) · 6 month(126일) · 1 year(252일) &nbsp;|&nbsp; "
                 "**WY 보유 기준:** "
@@ -1840,7 +2611,6 @@ def show_dashboard(mobile_view=False):
         daily_hist_5y = bundle["daily_hist_5y"]
         daily_hist = daily_hist_5y.tail(252) if not daily_hist_5y.empty else daily_hist_5y
 
-        # 차트용 데이터
         interval_map = {"일봉": ("1d", "일"), "주봉": ("1wk", "주"), "월봉": ("1mo", "월")}
         yf_interval, ma_unit = interval_map[chart_interval_label]
 
@@ -1854,7 +2624,7 @@ def show_dashboard(mobile_view=False):
             fetch_per = "5y" if chart_period in ("6mo", "1y", "2y") else "max"
             chart_hist = fetch_chart_hist_cached(ticker_sym, fetch_per, "1wk").copy()
             slice_bars = {"6mo": 26, "1y": 52, "2y": 104, "5y": 260, "10y": 520}[chart_period]
-        else:  # 월봉
+        else:
             chart_hist = fetch_chart_hist_cached(ticker_sym, "max", "1mo").copy()
             slice_bars = {"6mo": 12, "1y": 24, "2y": 36, "5y": 60, "10y": 120}[chart_period]
 
@@ -1866,7 +2636,6 @@ def show_dashboard(mobile_view=False):
             day_pct = ((last_close - prev_close) / prev_close) * 100
             day_vol = float(daily_hist["Volume"].iloc[-1])
 
-            # 52주 최고 / 최저
             w52_high = info.get("fiftyTwoWeekHigh") or daily_hist["High"].max()
             w52_low = info.get("fiftyTwoWeekLow") or daily_hist["Low"].min()
             w52_high_str = f"{w52_high:,.0f}원" if is_kr_stock else f"${w52_high:,.2f}"
@@ -1890,7 +2659,6 @@ def show_dashboard(mobile_view=False):
 
             price_fmt = f"{last_close:,.0f}원" if is_kr_stock else f"${last_close:,.2f}"
 
-            # 2) 핵심 지표 6개 카드
             if mobile_view:
                 MOB_STK_H = 104
                 with st.container(key="mob_2col_t3_m1"):
@@ -1938,7 +2706,6 @@ def show_dashboard(mobile_view=False):
                     with st.container(border=True, height=92, key="stk_metric6"):
                         st.metric("거래량 (52주 고/저)", f"{day_vol:,.0f}주", f"고 {w52_high_str} / 저 {w52_low_str}", delta_color="off")
 
-            # 3) 인터랙티브 캔들 차트 (일/주/월봉 + 5·10·20·40·60·120 이평선 고정) + 거래량
             ma_config = [
                 (5, "#EF4444", f"5{ma_unit}"),
                 (10, "#F97316", f"10{ma_unit}"),
@@ -2020,7 +2787,6 @@ def show_dashboard(mobile_view=False):
                 config={"displayModeBar": False} if mobile_view else {},
             )
 
-            # 4) 하단 컨센서스 & 주요 재무제표 렌더링 함수
             def _render_consensus_box():
                 st.markdown(
                     "<div class='sub-card-title'>🎯 애널리스트 목표가격 & 리포트 "
@@ -2241,7 +3007,176 @@ def show_dashboard(mobile_view=False):
                     with st.container(border=True, height=BOT_BOX_HEIGHT, key="sub_card_box_fin"):
                         _render_financials_box()
 
+    # ==================== [시트 4] 투자 인사이트 (신호등 + 하워드 막스 사이클 + 3분할 메모) ====================
+    with tab4:
+        sig_items = evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct)
+        cnt_g = sum(1 for it in sig_items if it["status"] == "green")
+        cnt_y = sum(1 for it in sig_items if it["status"] == "yellow")
+        cnt_r = sum(1 for it in sig_items if it["status"] == "red")
+        cnt_n = sum(1 for it in sig_items if it["status"] == "gray")
+
+        valid_cnt = cnt_g + cnt_y + cnt_r
+        if valid_cnt == 0:
+            verdict_txt = "데이터 대기 중"
+        elif cnt_r >= 3 or (cnt_r >= 2 and cnt_g <= 2):
+            verdict_txt = "방어 우선"
+        elif cnt_g >= 5 and cnt_r == 0:
+            verdict_txt = "적극 확대 검토"
+        elif cnt_g >= 4 and cnt_r <= 1:
+            verdict_txt = "분할 확대 관찰"
+        else:
+            verdict_txt = "방어 유지 / 선별 관찰"
+
+        summary_bar_html = (
+            "<div class='sig-summary-bar'>"
+            f"<span class='sig-pill sig-pill-green'>🟢 우호 {cnt_g}</span>"
+            f"<span class='sig-pill sig-pill-yellow'>🟡 중립 {cnt_y}</span>"
+            f"<span class='sig-pill sig-pill-red'>🔴 경계 {cnt_r}</span>"
+            + (f"<span class='sig-pill sig-pill-gray'>⚪ 대기 {cnt_n}</span>" if cnt_n else "")
+            + f"<span class='sig-pill sig-pill-verdict'>종합: {verdict_txt}</span>"
+            + "</div>"
+        )
+
+        # --- 1) 대표 지표 신호등 보드 (8종) ---
+        with st.container(border=True, key="group_sig"):
+            if mobile_view:
+                st.markdown("<div class='pill-badge pill-sig'>🚦 대표 지표 신호등</div>", unsafe_allow_html=True)
+                st.markdown(summary_bar_html, unsafe_allow_html=True)
+                for row_idx in range(0, len(sig_items), 2):
+                    with st.container(key=f"mob_2col_sig_{row_idx // 2 + 1}"):
+                        sc1, sc2 = st.columns(2)
+                        with sc1:
+                            st.markdown(build_sig_card_html(sig_items[row_idx]), unsafe_allow_html=True)
+                        with sc2:
+                            if row_idx + 1 < len(sig_items):
+                                st.markdown(build_sig_card_html(sig_items[row_idx + 1]), unsafe_allow_html=True)
+            else:
+                sh1, sh2 = st.columns([1.4, 2.2], vertical_alignment="center")
+                with sh1:
+                    st.markdown("<div class='pill-badge pill-sig' style='margin-bottom:6px;'>🚦 대표 지표 신호등 (매크로 · 유동성 · 추세)</div>", unsafe_allow_html=True)
+                with sh2:
+                    st.markdown(summary_bar_html, unsafe_allow_html=True)
+
+                for row_idx in (0, 4):
+                    cols = st.columns(4)
+                    for offset, col in enumerate(cols):
+                        with col:
+                            st.markdown(build_sig_card_html(sig_items[row_idx + offset]), unsafe_allow_html=True)
+
+        # --- 2) 하워드 막스 마켓 사이클 (단일 마커: CURRENT_CYCLE_POINT) ---
+        cur_pt = CURRENT_CYCLE_POINT.lower() if CURRENT_CYCLE_POINT.lower() in CYCLE_STAGE_INFO else "e"
+        cycle_opts = list("abcdefgh")
+        cycle_labels = {
+            k: (f"{k} · {CYCLE_STAGE_INFO[k]['short']} ★ 현재 판단" if k == cur_pt else f"{k} · {CYCLE_STAGE_INFO[k]['short']}")
+            for k in cycle_opts
+        }
+        foc_idx = cycle_opts.index(st.session_state["state_cycle_focus"])
+
+        def _render_cycle_detail(pt_key):
+            info_c = CYCLE_STAGE_INFO[pt_key]
+            now_badge = "<span class='cycle-now-tag'>WY 현재 판단 위치</span>" if pt_key == cur_pt else ""
+            quote_html = f"<div class='cycle-quote'>{info_c['quote']}</div>" if info_c["quote"] else ""
+            st.markdown(
+                f"<div class='cycle-detail-card' style='border-left-color:{info_c['color']};'>"
+                f"<div class='cycle-detail-head'>"
+                f"<span class='cycle-pt-chip' style='background-color:{info_c['color']};'>{pt_key.upper()}</span>"
+                f"<span class='cycle-detail-title'>{info_c['phase']}</span>"
+                f"{now_badge}"
+                f"</div>"
+                f"<div class='cycle-detail-row'><span class='cycle-detail-label'>구간 특징:</span> {info_c['summary']}</div>"
+                f"<div class='cycle-detail-row'><span class='cycle-detail-label'>시장 심리:</span> {info_c['psychology']}</div>"
+                f"<div class='cycle-detail-row'><span class='cycle-detail-label'>대응 원칙:</span> {info_c['guide']}</div>"
+                f"{quote_html}"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+        with st.container(border=True, key="group_cycle"):
+            st.markdown(
+                f"<div class='pill-badge pill-cyc'>📈 하워드 막스 마켓 사이클 (현재 판단: {cur_pt} · {CYCLE_UPDATED_DATE})</div>",
+                unsafe_allow_html=True,
+            )
+            st.caption("『투자와 마켓 사이클의 법칙』 기반 8단계(a~h) · 현재 판단 위치는 코드 상단 `CURRENT_CYCLE_POINT`에서 변경할 수 있습니다.")
+
+            if mobile_view:
+                focus_pt = st.selectbox(
+                    "해설 볼 단계",
+                    cycle_opts,
+                    index=foc_idx,
+                    format_func=lambda k: cycle_labels[k],
+                    label_visibility="collapsed",
+                    key="tab4_cycle_sel_mob",
+                    on_change=_sync_state,
+                    args=("tab4_cycle_sel_mob", "state_cycle_focus"),
+                )
+                fig_cyc = build_cycle_figure(current_pt=cur_pt, focus_pt=focus_pt, mobile_view=True)
+                st.plotly_chart(fig_cyc, use_container_width=True, config={"displayModeBar": False})
+                _render_cycle_detail(focus_pt)
+            else:
+                cy_l, cy_r = st.columns([1.42, 1.0], vertical_alignment="top")
+                with cy_r:
+                    focus_pt = st.selectbox(
+                        "단계별 특징 살펴보기",
+                        cycle_opts,
+                        index=foc_idx,
+                        format_func=lambda k: cycle_labels[k],
+                        key="tab4_cycle_sel_pc",
+                        on_change=_sync_state,
+                        args=("tab4_cycle_sel_pc", "state_cycle_focus"),
+                    )
+                    _render_cycle_detail(focus_pt)
+                with cy_l:
+                    fig_cyc = build_cycle_figure(current_pt=cur_pt, focus_pt=focus_pt, mobile_view=False)
+                    st.plotly_chart(fig_cyc, use_container_width=True)
+
+            with st.expander("🖼️ 『투자와 마켓 사이클의 법칙』 한 장 요약 이미지 보기", expanded=False):
+                if os.path.exists(CYCLE_IMAGE_PATH):
+                    st.image(CYCLE_IMAGE_PATH, use_container_width=True)
+                else:
+                    st.info(
+                        f"요약 이미지를 GitHub 저장소의 **`{CYCLE_IMAGE_PATH}`** 경로에 업로드해 두시면 "
+                        "이곳에서 바로 펼쳐보실 수 있습니다."
+                    )
+
+        # --- 3) 개인 생각 & 전략 메모 (3분할 + 이전 기록 아카이브) ---
+        with st.container(border=True, key="group_memo"):
+            st.markdown(
+                f"<div class='pill-badge pill-memo'>📝 WY 개인 생각 & 전략 메모 (updated on {CYCLE_UPDATED_DATE})</div>",
+                unsafe_allow_html=True,
+            )
+            if mobile_view:
+                for mc in WY_MEMO_CARDS:
+                    st.markdown(
+                        f"<div class='memo-card' style='border-left-color:{mc['accent']};'>"
+                        f"<div class='memo-card-title'>{mc['icon']} {mc['title']}</div>"
+                        f"<div class='memo-card-body'>{mc['body']}</div>"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+            else:
+                m_cols = st.columns(3)
+                for col, mc in zip(m_cols, WY_MEMO_CARDS):
+                    with col:
+                        st.markdown(
+                            f"<div class='memo-card' style='border-left-color:{mc['accent']};'>"
+                            f"<div class='memo-card-title'>{mc['icon']} {mc['title']}</div>"
+                            f"<div class='memo-card-body'>{mc['body']}</div>"
+                            f"</div>",
+                            unsafe_allow_html=True,
+                        )
+
+            with st.expander("📅 이전 메모 기록 (투자 일지)", expanded=False):
+                for dt_str, cyc_str, text_str in WY_MEMO_HISTORY:
+                    st.markdown(
+                        f"<div class='memo-hist-item'>"
+                        f"<div class='memo-hist-meta'>{dt_str} · 사이클 판단: {cyc_str}</div>"
+                        f"{text_str}"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+
 show_dashboard(mobile_view=is_mobile)
+
 
 
 
