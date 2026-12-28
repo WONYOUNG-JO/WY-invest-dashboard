@@ -2,6 +2,7 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import requests
+import re
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime
@@ -95,7 +96,6 @@ st.markdown(
         padding: 14px 16px !important;
         box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
     }
-    /* 컨센서스 숫자 잘림 방지 */
     div[class*="st-key-sub_card_box"] [data-testid="stMetricValue"] {
         font-size: 18px !important;
     }
@@ -210,6 +210,42 @@ st.markdown(
         font-weight: 600;
         color: #0F172A;
     }
+
+    /* 애널리스트 리포트 전용 컴팩트 셀 & 링크 스타일 */
+    table.rep-table thead th {
+        padding: 8px 6px !important;
+        font-size: 12px !important;
+    }
+    table.rep-table tbody td {
+        padding: 7px 6px !important;
+    }
+    .rep-date {
+        font-size: 11.5px;
+        color: #64748B;
+    }
+    .rep-broker {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #1B365D;
+    }
+    .rep-target {
+        font-size: 12px;
+        font-weight: 700;
+        color: #0F172A;
+        text-align: right !important;
+        padding-right: 8px !important;
+    }
+    .rep-link {
+        font-size: 12px;
+        color: #1E293B !important;
+        text-decoration: none !important;
+        font-weight: 500;
+    }
+    .rep-link:hover {
+        color: #2563EB !important;
+        text-decoration: underline !important;
+    }
+
     .ret-badge {
         display: inline-block;
         min-width: 64px;
@@ -338,7 +374,7 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 네이버 금융: 시총·PER·PBR·배당률·평균목표가·투자의견 + 개별 리포트 목록(모바일 API 직접 추출)
+# 네이버 금융: 시총·PER·PBR·배당률·평균목표가·투자의견 + 개별 리포트(목표가·링크 포함) 조회
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     out = {
@@ -379,7 +415,7 @@ def fetch_naver_stock_summary(clean_code):
             if cons.get("createDate"):
                 out["report_date"] = str(cons.get("createDate"))[:10]
 
-            # 모바일 integration API의 researches 리스트에서 직접 추출 (wdt: 날짜, bnm: 증권사, tit: 제목)
+            # 모바일 integration API의 researches 리스트에서 개별 리포트 추출
             researches = data.get("researches") or []
             if isinstance(researches, list):
                 for r in researches[:6]:
@@ -395,12 +431,46 @@ def fetch_naver_stock_summary(clean_code):
                         r.get("bnm") or r.get("brokerName") or r.get("officeName") or "-"
                     ).strip()
                     title = str(r.get("tit") or r.get("title") or "-").strip()
+                    rid = r.get("id") or r.get("nid")
+
+                    # 개별 목표가 확인 (목록에 없으면 리포트 원문 페이지에서 추출)
+                    target_val = None
+                    raw_tp = r.get("goalPrice") or r.get("targetPrice") or r.get("priceTarget")
+                    if raw_tp:
+                        try:
+                            target_val = float(str(raw_tp).replace(",", ""))
+                        except Exception:
+                            target_val = None
+
+                    if target_val is None and rid:
+                        try:
+                            det_url = f"https://finance.naver.com/research/company_read.naver?nid={rid}"
+                            det_res = requests.get(
+                                det_url,
+                                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"},
+                                timeout=3,
+                            )
+                            det_res.encoding = "euc-kr"
+                            m = re.search(r"목표가\s*<em[^>]*>\s*<strong>\s*([0-9,]+)", det_res.text)
+                            if m:
+                                target_val = float(m.group(1).replace(",", ""))
+                        except Exception:
+                            pass
+
+                    # 리포트 원문 링크 생성
+                    link_url = (
+                        f"https://finance.naver.com/research/company_read.naver?nid={rid}"
+                        if rid
+                        else f"https://finance.naver.com/research/company_list.naver?searchType=itemCode&itemCode={clean_code}"
+                    )
 
                     if broker != "-" or title != "-":
                         out["reports"].append({
                             "date": rdate,
                             "broker": broker,
                             "title": title,
+                            "target": target_val,
+                            "url": link_url,
                         })
 
                 if out["reports"] and out["reports"][0]["date"]:
@@ -900,7 +970,7 @@ def show_dashboard():
             st.plotly_chart(fig, use_container_width=True)
 
             # 4) 하단 2단 구성: 좌측 [애널리스트 목표가격 & 리포트] / 우측 [주요 재무제표]
-            bot_left, bot_right = st.columns([1.05, 1.45])
+            bot_left, bot_right = st.columns([1.08, 1.42])
 
             with bot_left:
                 with st.container(border=True, key="sub_card_box_cons"):
@@ -910,9 +980,16 @@ def show_dashboard():
                         unsafe_allow_html=True,
                     )
                     reports = naver_sum.get("reports") or []
-                    target_mean = info.get("targetMeanPrice") or naver_sum.get("target_mean")
-                    target_high = info.get("targetHighPrice")
-                    target_low = info.get("targetLowPrice")
+                    rep_targets = [r["target"] for r in reports if r.get("target")]
+
+                    try:
+                        apt = tk.analyst_price_targets or {}
+                    except Exception:
+                        apt = {}
+
+                    target_mean = info.get("targetMeanPrice") or apt.get("mean") or naver_sum.get("target_mean")
+                    target_high = info.get("targetHighPrice") or apt.get("high") or (max(rep_targets) if rep_targets else None)
+                    target_low = info.get("targetLowPrice") or apt.get("low") or (min(rep_targets) if rep_targets else None)
                     analyst_cnt = info.get("numberOfAnalystOpinions")
                     rec_key = info.get("recommendationKey")
                     rec_str = str(rec_key).upper().replace("_", " ") if rec_key else (naver_sum.get("rec_text") or "-")
@@ -949,24 +1026,28 @@ def show_dashboard():
                     else:
                         st.info("최근 3개월 기준 목표가 컨센서스 데이터가 없습니다.")
 
-                    # 개별 증권사 애널리스트 리포트 목록 테이블 (날짜 · 증권사 · 리포트 제목)
+                    # 개별 증권사 애널리스트 리포트 목록 테이블 (날짜 · 증권사 · 목표가 · 리포트 링크)
                     if reports:
                         rep_rows = ""
                         for rp in reports[:6]:
-                            title_short = rp.get("title", "-")
-                            if len(title_short) > 22:
-                                title_short = title_short[:22] + "…"
+                            full_title = rp.get("title", "-")
+                            title_short = full_title[:14] + "…" if len(full_title) > 14 else full_title
+                            tp_str = f"{rp['target']:,.0f}원" if rp.get("target") else "-"
+                            url = rp.get("url", "#")
                             rep_rows += (
                                 f"<tr>"
-                                f"<td style='color:#64748B;'>{rp['date']}</td>"
-                                f"<td style='font-weight:600; color:#1B365D;'>{rp['broker']}</td>"
-                                f"<td class='col-name' style='font-weight:400;'>{title_short}</td>"
+                                f"<td class='rep-date'>{rp['date']}</td>"
+                                f"<td class='rep-broker'>{rp['broker']}</td>"
+                                f"<td class='rep-target'>{tp_str}</td>"
+                                f"<td style='text-align:left; padding-left:8px;'>"
+                                f"<a class='rep-link' href='{url}' target='_blank' rel='noopener noreferrer' title='{full_title}'>{title_short}</a>"
+                                f"</td>"
                                 f"</tr>"
                             )
                         st.markdown(
                             "<div class='etf-table-wrap' style='margin-top:8px;'>"
-                            "<table class='etf-table'>"
-                            "<thead><tr><th>날짜</th><th>증권사</th><th>리포트 제목</th></tr></thead>"
+                            "<table class='etf-table rep-table'>"
+                            "<thead><tr><th>날짜</th><th>증권사</th><th>목표가</th><th style='text-align:left; padding-left:8px;'>리포트 (클릭)</th></tr></thead>"
                             f"<tbody>{rep_rows}</tbody>"
                             "</table></div>",
                             unsafe_allow_html=True,
@@ -1057,6 +1138,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
