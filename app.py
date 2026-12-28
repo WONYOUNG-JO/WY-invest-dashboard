@@ -7,41 +7,40 @@ from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
 
-# 시안 C + 안 1(세그먼트 필형 탭) + 커스텀 ETF 테이블 & 코멘트 박스 디자인 CSS
+# 시안 C + 안 2(언더라인 리포트형 탭) + 커스텀 ETF 테이블 & 코멘트 박스 디자인 CSS
 st.markdown(
     """
     <style>
-    /* 안 1: 세그먼트 컨트롤 / 필(Pill)형 상단 탭 디자인 */
+    /* 안 2: 언더라인 리포트형 상단 탭 디자인 (블룸버그/FT 스타일) */
     div[data-testid="stTabs"] [data-baseweb="tab-list"] {
-        gap: 8px !important;
-        background-color: #F1F5F9 !important;
-        padding: 6px !important;
-        border-radius: 12px !important;
-        border: 1px solid #E2E8F0 !important;
-        margin-bottom: 18px !important;
+        gap: 32px !important;
+        background-color: transparent !important;
+        border-bottom: 1.5px solid #CBD5E1 !important;
+        padding: 0px 4px !important;
+        margin-bottom: 22px !important;
     }
     div[data-testid="stTabs"] [data-baseweb="tab"] {
-        height: 44px !important;
-        padding: 0px 22px !important;
-        border-radius: 9px !important;
+        height: 48px !important;
+        padding: 0px 6px 10px 6px !important;
         background-color: transparent !important;
         border: none !important;
-        color: #475569 !important;
-        font-size: 15px !important;
+        border-bottom: 3.5px solid transparent !important;
+        color: #64748B !important;
+        font-size: 16px !important;
         font-weight: 600 !important;
+        letter-spacing: -0.2px !important;
         transition: all 0.15s ease !important;
     }
     div[data-testid="stTabs"] [data-baseweb="tab"]:hover {
-        background-color: #E2E8F0 !important;
-        color: #0F172A !important;
+        color: #1B365D !important;
+        border-bottom: 3.5px solid #CBD5E1 !important;
     }
     div[data-testid="stTabs"] [aria-selected="true"] {
-        background-color: #1B365D !important;
-        color: #FFFFFF !important;
-        font-weight: 700 !important;
-        box-shadow: 0 2px 6px rgba(27, 54, 93, 0.25) !important;
+        color: #1B365D !important;
+        font-weight: 800 !important;
+        border-bottom: 3.5px solid #1B365D !important;
     }
-    /* 기존 기본 밑줄 제거 */
+    /* 기존 기본 하이라이트 선 숨김 */
     div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
     div[data-testid="stTabs"] [data-baseweb="tab-border"] {
         display: none !important;
@@ -465,7 +464,7 @@ def show_dashboard():
         if st.button("🔄 지금 새로고침"):
             st.rerun(scope="fragment")
 
-    # ==================== 상단 3개 탭 (안 1: 세그먼트 필형) ====================
+    # ==================== 상단 3개 탭 (안 2: 언더라인 리포트형) ====================
     tab1, tab2, tab3 = st.tabs(["📊 주요 시장 지표", "⭐ 관심 ETF (퇴직연금)", "📌 관심종목 (개인투자)"])
 
     # [시트 1] 주요 시장 지표 화면
@@ -601,6 +600,7 @@ def show_dashboard():
             st.info("관심종목 리스트를 알려주시면 바로 이곳에 현재가·수익률 테이블을 추가해 드립니다.")
 
 show_dashboard()
+
 
 
 
