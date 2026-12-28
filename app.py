@@ -174,7 +174,7 @@ WATCHLIST_ETFS = [
     ("KODEX 삼성그룹", "102780.KS", 1),
     ("PLUS AI반도체소부장액티브", "445290.KS", 1),
     ("TIGER 반도체TOP10", "396500.KS", 1),
-    ("TIGER 코리아휴머노이드로봇산업", "0041A0.KS", 1),
+    ("TIGER 코리아휴머노이드로봇산업", "0148J0.KS", 1),
     ("TIGER 미국테크TOP10 INDXX", "381170.KS", 1),
     ("KODEX 미국우주항공", "446720.KS", 1),
     ("TIGER 미국S&P500배당귀족", "429000.KS", 1),
@@ -221,23 +221,54 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 네이버 금융 모바일 API에서 개별 종목/ETF 현재가·등락률 폴백 조회 (yfinance 조회 불가 시 사용)
-def fetch_naver_etf_fallback(clean_code):
-    url = f"https://m.stock.naver.com/api/stock/{clean_code}/basic"
+# 네이버 금융 모바일 API에서 ETF 현재가 + 1주/1달/6달/1년 수익률 전체 조회 (yfinance 실패 시 폴백)
+def fetch_naver_etf_full(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
+    price_str = None
+    r1d = r1w = r1m = r6m = r1y = None
+
+    # 1) 현재가 및 전일대비 등락률
     try:
-        res = requests.get(url, headers=headers, timeout=5)
+        basic_url = f"https://m.stock.naver.com/api/stock/{clean_code}/basic"
+        res = requests.get(basic_url, headers=headers, timeout=5)
         if res.status_code == 200:
             data = res.json()
-            price_str = data.get("closePrice")
-            ratio_str = data.get("fluctuationsRatio")
-            if price_str:
-                price_val = float(str(price_str).replace(",", ""))
-                ratio_val = float(str(ratio_str).replace(",", "")) if ratio_str is not None else None
-                return f"{price_val:,.0f}원", ratio_val
+            p = data.get("closePrice")
+            r = data.get("fluctuationsRatio")
+            if p:
+                price_val = float(str(p).replace(",", ""))
+                price_str = f"{price_val:,.0f}원"
+            if r is not None:
+                r1d = float(str(r).replace(",", ""))
     except Exception:
         pass
-    return None, None
+
+    # 2) 일별 종가 리스트로 기간별 수익률 계산 (최근 260거래일)
+    try:
+        hist_url = f"https://m.stock.naver.com/api/stock/{clean_code}/price?pageSize=260&page=1"
+        res = requests.get(hist_url, headers=headers, timeout=5)
+        if res.status_code == 200:
+            items = res.json()
+            if isinstance(items, list) and len(items) >= 2:
+                closes = [float(str(it.get("closePrice", "0")).replace(",", "")) for it in items if it.get("closePrice")]
+                if len(closes) >= 2 and closes[0] > 0:
+                    last = closes[0]
+                    if price_str is None:
+                        price_str = f"{last:,.0f}원"
+                    def calc_ret_desc(days_back):
+                        if len(closes) > days_back and closes[days_back] > 0:
+                            return ((last - closes[days_back]) / closes[days_back]) * 100
+                        return None
+                    if r1d is None:
+                        r1d = calc_ret_desc(1)
+                    r1w = calc_ret_desc(5)
+                    r1m = calc_ret_desc(21)
+                    r6m = calc_ret_desc(126)
+                    r1y = calc_ret_desc(252)
+    except Exception:
+        pass
+
+    return price_str, r1d, r1w, r1m, r6m, r1y
 
 # 한국 10년물 국채금리/대용 지표 가져오기
 def get_kr_10y_bond():
@@ -332,15 +363,13 @@ def build_etf_html_table(etf_list):
                 r6m = calc_ret(126)
                 r1y = calc_ret(252)
             else:
-                fb_price, fb_r1d = fetch_naver_etf_fallback(clean_code)
-                if fb_price:
-                    price_str = fb_price
-                    r1d = fb_r1d
+                fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y = fetch_naver_etf_full(clean_code)
+                if fb_p:
+                    price_str, r1d, r1w, r1m, r6m, r1y = fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y
         except Exception:
-            fb_price, fb_r1d = fetch_naver_etf_fallback(clean_code)
-            if fb_price:
-                price_str = fb_price
-                r1d = fb_r1d
+            fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y = fetch_naver_etf_full(clean_code)
+            if fb_p:
+                price_str, r1d, r1w, r1m, r6m, r1y = fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y
 
         row = (
             f"<tr>"
@@ -511,6 +540,8 @@ def show_dashboard():
         st.info("2번째 탭 완성 후, 이곳에 선택 종목의 이동평균선·거래량·비교 차트 등을 추가할 예정입니다.")
 
 show_dashboard()
+
+
 
 
 
