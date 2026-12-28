@@ -350,7 +350,7 @@ st.markdown(
     "<span style='font-size: 0.45em; font-weight: 400; color: #64748B;'>(created by WY)</span></h1>",
     unsafe_allow_html=True,
 )
-st.write("상단 3개 탭을 눌러 화면을 전환할 수 있습니다. 데이터는 **1분마다 자동으로** 업데이트됩니다.")
+st.write("상단 3개 탭을 눌러 화면을 전환할 수 있습니다. 데이터는 **5분마다 자동으로** 업데이트됩니다.")
 
 # ==================== 공용 유틸 함수 ====================
 def colorize_supply(val_str):
@@ -373,6 +373,48 @@ def get_krx_investor(market_code="KOSPI"):
         return colorize_supply(foreign), colorize_supply(inst)
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
+
+# 개별 리포트 목표가 추출 (1차: 모바일 상세 JSON API, 2차: PC 원문 페이지 태그 제거 후 추출)
+def extract_report_target_price(rid):
+    if not rid:
+        return None
+    headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"}
+
+    # 1차: 모바일 리포트 상세 API
+    try:
+        m_url = f"https://m.stock.naver.com/api/research/company/{rid}"
+        m_res = requests.get(m_url, headers=headers, timeout=2.5)
+        if m_res.status_code == 200:
+            m_data = m_res.json()
+            tp = m_data.get("goalPrice") or m_data.get("targetPrice") or m_data.get("priceTarget")
+            if tp:
+                val = float(str(tp).replace(",", ""))
+                if val > 0:
+                    return val
+    except Exception:
+        pass
+
+    # 2차: PC 원문 페이지 HTML 태그 제거 후 '목표가' 뒤 숫자 추출
+    try:
+        p_url = f"https://finance.naver.com/research/company_read.naver?nid={rid}"
+        p_res = requests.get(p_url, headers=headers, timeout=3)
+        if p_res.status_code == 200:
+            try:
+                html_text = p_res.content.decode("euc-kr", errors="ignore")
+            except Exception:
+                html_text = p_res.text
+            if "목표가" not in html_text:
+                html_text = p_res.content.decode("utf-8", errors="ignore")
+            plain = re.sub(r"<[^>]+>", " ", html_text)
+            m = re.search(r"목표가\s*[:：]?\s*([0-9,]{4,10})", plain)
+            if m:
+                val = float(m.group(1).replace(",", ""))
+                if val > 0:
+                    return val
+    except Exception:
+        pass
+
+    return None
 
 # 네이버 금융: 시총·PER·PBR·배당률·평균목표가·투자의견 + 개별 리포트(목표가·링크 포함) 조회
 def fetch_naver_stock_summary(clean_code):
@@ -433,7 +475,7 @@ def fetch_naver_stock_summary(clean_code):
                     title = str(r.get("tit") or r.get("title") or "-").strip()
                     rid = r.get("id") or r.get("nid")
 
-                    # 개별 목표가 확인 (목록에 없으면 리포트 원문 페이지에서 추출)
+                    # 개별 목표가 확인
                     target_val = None
                     raw_tp = r.get("goalPrice") or r.get("targetPrice") or r.get("priceTarget")
                     if raw_tp:
@@ -443,19 +485,7 @@ def fetch_naver_stock_summary(clean_code):
                             target_val = None
 
                     if target_val is None and rid:
-                        try:
-                            det_url = f"https://finance.naver.com/research/company_read.naver?nid={rid}"
-                            det_res = requests.get(
-                                det_url,
-                                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"},
-                                timeout=3,
-                            )
-                            det_res.encoding = "euc-kr"
-                            m = re.search(r"목표가\s*<em[^>]*>\s*<strong>\s*([0-9,]+)", det_res.text)
-                            if m:
-                                target_val = float(m.group(1).replace(",", ""))
-                        except Exception:
-                            pass
+                        target_val = extract_report_target_price(rid)
 
                     # 리포트 원문 링크 생성
                     link_url = (
@@ -688,8 +718,8 @@ def get_row_val_from_df(df, row_names, col_idx):
                 return float(val)
     return None
 
-# ==================== 메인 대시보드 ====================
-@st.fragment(run_every="1m")
+# ==================== 메인 대시보드 (5분마다 자동 갱신) ====================
+@st.fragment(run_every="5m")
 def show_dashboard():
     now_kst = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S")
     col_time, col_btn = st.columns([4, 1])
@@ -1138,6 +1168,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
