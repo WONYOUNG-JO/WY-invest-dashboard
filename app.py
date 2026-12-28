@@ -7,10 +7,47 @@ from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
 
-# 시안 C + 커스텀 ETF 테이블 & 코멘트 박스 디자인 CSS
+# 시안 C + 안 1(세그먼트 필형 탭) + 커스텀 ETF 테이블 & 코멘트 박스 디자인 CSS
 st.markdown(
     """
     <style>
+    /* 안 1: 세그먼트 컨트롤 / 필(Pill)형 상단 탭 디자인 */
+    div[data-testid="stTabs"] [data-baseweb="tab-list"] {
+        gap: 8px !important;
+        background-color: #F1F5F9 !important;
+        padding: 6px !important;
+        border-radius: 12px !important;
+        border: 1px solid #E2E8F0 !important;
+        margin-bottom: 18px !important;
+    }
+    div[data-testid="stTabs"] [data-baseweb="tab"] {
+        height: 44px !important;
+        padding: 0px 22px !important;
+        border-radius: 9px !important;
+        background-color: transparent !important;
+        border: none !important;
+        color: #475569 !important;
+        font-size: 15px !important;
+        font-weight: 600 !important;
+        transition: all 0.15s ease !important;
+    }
+    div[data-testid="stTabs"] [data-baseweb="tab"]:hover {
+        background-color: #E2E8F0 !important;
+        color: #0F172A !important;
+    }
+    div[data-testid="stTabs"] [aria-selected="true"] {
+        background-color: #1B365D !important;
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+        box-shadow: 0 2px 6px rgba(27, 54, 93, 0.25) !important;
+    }
+    /* 기존 기본 밑줄 제거 */
+    div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+    div[data-testid="stTabs"] [data-baseweb="tab-border"] {
+        display: none !important;
+    }
+
+    /* 큰 그룹 프레임 (국내/미국/코인·금) */
     div[class*="st-key-group_kr"],
     div[class*="st-key-group_us"],
     div[class*="st-key-group_alt"] {
@@ -66,6 +103,12 @@ st.markdown(
         font-size: 13px;
         margin-bottom: 4px;
         letter-spacing: -0.1px;
+    }
+    .wy-comment-date {
+        font-size: 11px;
+        font-weight: 400;
+        color: #64748B;
+        margin-left: 6px;
     }
 
     /* 강화된 커스텀 ETF 테이블 스타일 */
@@ -162,7 +205,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# ==================== 관심 ETF list (퇴직연금 포트폴리오) ====================
+# ==================== [탭 2] 관심 ETF list (퇴직연금 포트폴리오) ====================
 # 형식: (종목명, 종목코드, WY_비중%)
 # 기준: 10이상(녹색), 5이상(노랑), 5미만(주황), None(미보유/공란)
 WATCHLIST_ETFS = [
@@ -182,12 +225,18 @@ WATCHLIST_ETFS = [
     ("PLUS 고배당주채권혼합", "251600.KS", 1),
 ]
 
-# WY 코멘트 (이곳의 문구를 자유롭게 수정하실 수 있습니다)
+# ==================== [탭 3] 관심종목 (개인투자) ====================
+# 종목 리스트를 알려주시면 바로 여기에 반영하겠습니다.
+WATCHLIST_STOCKS = []
+
+# WY 코멘트 및 업데이트 날짜
+WY_COMMENT_DATE = "updated on 28th Dec"
 WY_COMMENT = (
-    "현재는 단기채권과 장기채권, 현금 위주로 퇴직연금을 구성하고 있고, "
-    "상법개정으로 인한 수혜주의 ETF (자사주매입고배당주와 지주회사 ETF)만 아주 약간 높은 금액을 구성하고 있으며, "
-    "반도체, 로봇을 포함한 기술 중심의 ETF는 최소 금액의 비중 (거의 없음) 만 높고 지켜보고 있습니다. "
-    "2027년 초 시장의 조정으로 인해 채권 금리가 조정되고 유동성이 늘어나는 추세를 보고 다시 기술 중심의 ETF를 매수할 예정입니다."
+    "현재는 단기채권, 장기채권 그리고 현금 위주로 퇴직연금을 구성하고 있고, "
+    "상법개정으로 인한 수혜주의 ETF (자사주매입고배당주와 지주회사 ETF)만 아주 약간 높은 금액을(2~3%) 구성하고 있으며, "
+    "반도체와 로봇을 포함한 기술 중심의 ETF는 최소 금액의 비중 (거의 없음) 만 보유하고 지켜보고 있습니다. "
+    "2027년 초 시장의 조정으로 인해 채권 금리가 조정되고 유동성이 늘어나는 추세를 보고 다시 기술 중심의 ETF를 공격적으로 매수할 예정입니다. "
+    "그리고 순환매를 생각하여 다른 ETF를 지켜보고 있으며, 추가로 관심 ETF 발견 시, 업데이트 할 예정입니다."
 )
 
 # 제목: Investment Dashboard (작은 글씨로 created by WY)
@@ -196,7 +245,7 @@ st.markdown(
     "<span style='font-size: 0.45em; font-weight: 400; color: #64748B;'>(created by WY)</span></h1>",
     unsafe_allow_html=True,
 )
-st.write("상단 3개 탭을 눌러 엑셀 시트처럼 화면을 전환할 수 있습니다. 데이터는 **1분마다 자동으로** 업데이트됩니다.")
+st.write("상단 3개 탭을 눌러 화면을 전환할 수 있습니다. 데이터는 **1분마다 자동으로** 업데이트됩니다.")
 
 # 수급 값에 따라 +는 파란색, -는 붉은색 HTML로 변환하는 함수
 def colorize_supply(val_str):
@@ -221,13 +270,12 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 네이버 금융 모바일 API에서 ETF 현재가 + 1주/1달/6달/1년 수익률 전체 조회 (yfinance 실패 시 폴백)
+# 네이버 금융 모바일 API에서 ETF/종목 현재가 + 1주/1달/6달/1년 수익률 전체 조회 (yfinance 실패 시 폴백)
 def fetch_naver_etf_full(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     price_str = None
     r1d = r1w = r1m = r6m = r1y = None
 
-    # 1) 현재가 및 전일대비 등락률
     try:
         basic_url = f"https://m.stock.naver.com/api/stock/{clean_code}/basic"
         res = requests.get(basic_url, headers=headers, timeout=5)
@@ -243,7 +291,6 @@ def fetch_naver_etf_full(clean_code):
     except Exception:
         pass
 
-    # 2) 일별 종가 리스트로 기간별 수익률 계산 (최근 260거래일)
     try:
         hist_url = f"https://m.stock.naver.com/api/stock/{clean_code}/price?pageSize=260&page=1"
         res = requests.get(hist_url, headers=headers, timeout=5)
@@ -338,18 +385,19 @@ def fmt_hold_cell(weight):
     else:
         return "<span class='hold-dot hold-low' title='5% 미만'></span>"
 
-# 관심 ETF HTML 테이블 생성 함수
-def build_etf_html_table(etf_list):
+# 관심 ETF/종목 HTML 테이블 생성 함수
+def build_etf_html_table(item_list):
     rows_html = []
-    for name, symbol, weight in etf_list:
+    for name, symbol, weight in item_list:
         clean_code = symbol.replace(".KS", "").replace(".KQ", "")
         price_str = "조회 불가"
         r1d = r1w = r1m = r6m = r1y = None
+        is_kr = symbol.endswith((".KS", ".KQ"))
         try:
             hist = yf.Ticker(symbol).history(period="14mo")["Close"].dropna()
             if len(hist) >= 2:
                 last = hist.iloc[-1]
-                price_str = f"{last:,.0f}원"
+                price_str = f"{last:,.0f}원" if is_kr else f"${last:,.2f}"
 
                 def calc_ret(days_back):
                     if len(hist) > days_back:
@@ -362,14 +410,15 @@ def build_etf_html_table(etf_list):
                 r1m = calc_ret(21)
                 r6m = calc_ret(126)
                 r1y = calc_ret(252)
-            else:
+            elif is_kr:
                 fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y = fetch_naver_etf_full(clean_code)
                 if fb_p:
                     price_str, r1d, r1w, r1m, r6m, r1y = fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y
         except Exception:
-            fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y = fetch_naver_etf_full(clean_code)
-            if fb_p:
-                price_str, r1d, r1w, r1m, r6m, r1y = fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y
+            if is_kr:
+                fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y = fetch_naver_etf_full(clean_code)
+                if fb_p:
+                    price_str, r1d, r1w, r1m, r6m, r1y = fb_p, fb_1d, fb_1w, fb_1m, fb_6m, fb_1y
 
         row = (
             f"<tr>"
@@ -416,8 +465,8 @@ def show_dashboard():
         if st.button("🔄 지금 새로고침"):
             st.rerun(scope="fragment")
 
-    # ==================== 상단 3개 탭 (엑셀 시트 형태) ====================
-    tab1, tab2, tab3 = st.tabs(["📊 주요 시장 지표", "⭐ 관심 ETF (퇴직연금)", "📈 상세 차트 (예정)"])
+    # ==================== 상단 3개 탭 (안 1: 세그먼트 필형) ====================
+    tab1, tab2, tab3 = st.tabs(["📊 주요 시장 지표", "⭐ 관심 ETF (퇴직연금)", "📌 관심종목 (개인투자)"])
 
     # [시트 1] 주요 시장 지표 화면
     with tab1:
@@ -513,12 +562,13 @@ def show_dashboard():
                     st.metric("금 선물 (Gold)", f"${gold_val:,.2f}" if gold_val is not None else "데이터 없음", f"{gold_pct:+.2f}%" if gold_pct is not None else None)
                     st.caption("COMEX Gold Futures (oz)  \nYahoo Finance")
 
-    # [시트 2] 관심 ETF list (퇴직연금 포트폴리오)
+    # [시트 2] 관심 ETF (퇴직연금)
     with tab2:
         st.subheader("⭐ 관심 ETF list (퇴직연금 포트폴리오)")
         st.markdown(
             f"<div class='wy-comment-box'>"
-            f"<div class='wy-comment-title'>📝 WY 포트폴리오 코멘트</div>"
+            f"<div class='wy-comment-title'>📝 WY 포트폴리오 코멘트"
+            f"<span class='wy-comment-date'>{WY_COMMENT_DATE}</span></div>"
             f"{WY_COMMENT}"
             f"</div>",
             unsafe_allow_html=True,
@@ -534,12 +584,24 @@ def show_dashboard():
         table_html = build_etf_html_table(WATCHLIST_ETFS)
         st.markdown(table_html, unsafe_allow_html=True)
 
-    # [시트 3] 상세 차트 (추후 확장 예정)
+    # [시트 3] 관심종목 (개인투자)
     with tab3:
-        st.subheader("📈 상세 차트")
-        st.info("2번째 탭 완성 후, 이곳에 선택 종목의 이동평균선·거래량·비교 차트 등을 추가할 예정입니다.")
+        st.subheader("📌 관심종목 (개인투자)")
+        if WATCHLIST_STOCKS:
+            st.caption(
+                "거래일 기준 근사치: 1주일(5일) · 1달(21일) · 6달(126일) · 1년(252일) &nbsp;|&nbsp; "
+                "**WY 보유 기준:** "
+                "🟩 10% 이상 &nbsp;&nbsp;"
+                "🟨 5% 이상 &nbsp;&nbsp;"
+                "🟧 5% 미만 &nbsp;&nbsp;"
+                "⬜ 미보유(공란)"
+            )
+            st.markdown(build_etf_html_table(WATCHLIST_STOCKS), unsafe_allow_html=True)
+        else:
+            st.info("관심종목 리스트를 알려주시면 바로 이곳에 현재가·수익률 테이블을 추가해 드립니다.")
 
 show_dashboard()
+
 
 
 
