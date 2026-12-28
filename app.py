@@ -7,21 +7,25 @@ from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
 
-# 시안 C + 안 2(언더라인 리포트형 탭) + 커스텀 ETF 테이블 & 코멘트 박스 디자인 CSS
+# 시안 C + 안 2(언더라인 리포트형, 3개 탭 동일 너비) + 커스텀 ETF 테이블 & 코멘트 박스 디자인 CSS
 st.markdown(
     """
     <style>
-    /* 안 2: 언더라인 리포트형 상단 탭 디자인 (블룸버그/FT 스타일) */
+    /* 안 2: 언더라인 리포트형 상단 탭 디자인 (3개 탭 동일 가로 크기 + 중앙 정렬) */
     div[data-testid="stTabs"] [data-baseweb="tab-list"] {
-        gap: 32px !important;
+        display: flex !important;
+        width: 100% !important;
+        gap: 16px !important;
         background-color: transparent !important;
         border-bottom: 1.5px solid #CBD5E1 !important;
-        padding: 0px 4px !important;
+        padding: 0px !important;
         margin-bottom: 22px !important;
     }
     div[data-testid="stTabs"] [data-baseweb="tab"] {
+        flex: 1 1 0px !important;
+        justify-content: center !important;
         height: 48px !important;
-        padding: 0px 6px 10px 6px !important;
+        padding: 0px 12px 10px 12px !important;
         background-color: transparent !important;
         border: none !important;
         border-bottom: 3.5px solid transparent !important;
@@ -40,10 +44,13 @@ st.markdown(
         font-weight: 800 !important;
         border-bottom: 3.5px solid #1B365D !important;
     }
-    /* 기존 기본 하이라이트 선 숨김 */
+    /* 기존 Streamlit 기본 빨간색 하이라이트 선 완전 제거 */
     div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
-    div[data-testid="stTabs"] [data-baseweb="tab-border"] {
+    div[data-testid="stTabs"] [data-baseweb="tab-border"],
+    [data-baseweb="tab-highlight"] {
         display: none !important;
+        height: 0px !important;
+        background-color: transparent !important;
     }
 
     /* 큰 그룹 프레임 (국내/미국/코인·금) */
@@ -464,7 +471,7 @@ def show_dashboard():
         if st.button("🔄 지금 새로고침"):
             st.rerun(scope="fragment")
 
-    # ==================== 상단 3개 탭 (안 2: 언더라인 리포트형) ====================
+    # ==================== 상단 3개 탭 (안 2: 언더라인 리포트형, 동일 가로 크기) ====================
     tab1, tab2, tab3 = st.tabs(["📊 주요 시장 지표", "⭐ 관심 ETF (퇴직연금)", "📌 관심종목 (개인투자)"])
 
     # [시트 1] 주요 시장 지표 화면
@@ -600,6 +607,7 @@ def show_dashboard():
             st.info("관심종목 리스트를 알려주시면 바로 이곳에 현재가·수익률 테이블을 추가해 드립니다.")
 
 show_dashboard()
+
 
 
 
