@@ -2065,7 +2065,7 @@ def show_dashboard(mobile_view=False):
                 if st.button("🔄 새로고침", use_container_width=True):
                     st.cache_data.clear()
                     st.rerun(scope="fragment")
-        tab1, tab2, tab3, tab4 = st.tabs(["📊 시장", "⭐ ETF", "📌 종목", "🧭 인사이트"])
+        tab1, tab2, tab3, tab4 = st.tabs(["📊 시장", "💼 ETF", "🔍 종목", "💡 인사이트"])
     else:
         col_time, col_btn = st.columns([4, 1])
         with col_time:
@@ -2076,9 +2076,9 @@ def show_dashboard(mobile_view=False):
                 st.rerun(scope="fragment")
         tab1, tab2, tab3, tab4 = st.tabs([
             "📊 주요 시장 지표",
-            "⭐ 관심 ETF (퇴직연금)",
-            "📌 관심종목 (개인투자)",
-            "🧭 투자 인사이트",
+            "💼 관심 ETF (퇴직연금)",
+            "🔍 관심종목 (개인투자)",
+            "💡 투자 인사이트",
         ])
 
     # ==================== [시트 1] 주요 시장 지표 ====================
@@ -2510,10 +2510,10 @@ def show_dashboard(mobile_view=False):
     # ==================== [시트 2] 관심 ETF (퇴직연금) — 코멘트 제거, 테이블 집중 ====================
     with tab2:
         if mobile_view:
-            st.markdown("<div style='font-size:15px; font-weight:700; color:#0F172A; margin-bottom:4px;'>⭐ 관심 ETF (퇴직연금)</div>", unsafe_allow_html=True)
+            st.markdown("<div style='font-size:15px; font-weight:700; color:#0F172A; margin-bottom:4px;'>💼 관심 ETF (퇴직연금)</div>", unsafe_allow_html=True)
             st.caption("1M(21일)·6M(126일) 근사 &nbsp;|&nbsp; 🟩10%↑ 🟨5%↑ 🟧5%미만")
         else:
-            st.subheader("⭐ 관심 ETF list (퇴직연금 포트폴리오)")
+            st.subheader("💼 관심 ETF list (퇴직연금 포트폴리오)")
             st.caption(
                 "거래일 기준 근사치: 1 week(5일) · 1 month(21일) · 6 month(126일) · 1 year(252일) &nbsp;|&nbsp; "
                 "**WY 보유 기준:** "
@@ -3176,6 +3176,7 @@ def show_dashboard(mobile_view=False):
                     )
 
 show_dashboard(mobile_view=is_mobile)
+
 
 
 
