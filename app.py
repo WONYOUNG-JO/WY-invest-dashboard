@@ -2,12 +2,14 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import requests
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
 
-# 시안 C + 안 2(언더라인 리포트형, 3개 탭 동일 너비) + 커스텀 ETF 테이블 & 코멘트 박스 디자인 CSS
+# 시안 C + 안 2(언더라인 리포트형, 3개 탭 동일 너비) + 커스텀 ETF 테이블 & 코멘트 박스 & 재무제표 CSS
 st.markdown(
     """
     <style>
@@ -65,7 +67,8 @@ st.markdown(
     }
     div[class*="st-key-kr_box"],
     div[class*="st-key-us_box"],
-    div[class*="st-key-alt_box"] {
+    div[class*="st-key-alt_box"],
+    div[class*="st-key-stk_metric"] {
         border: 1px solid #E2E8F0 !important;
         border-radius: 12px !important;
         background-color: #FFFFFF !important;
@@ -117,7 +120,7 @@ st.markdown(
         margin-left: 6px;
     }
 
-    /* 강화된 커스텀 ETF 테이블 스타일 */
+    /* 강화된 커스텀 ETF / 재무제표 테이블 스타일 */
     .etf-table-wrap {
         width: 100%;
         overflow-x: auto;
@@ -206,14 +209,46 @@ st.markdown(
     .hold-high { background-color: #16A34A; }   /* 10% 이상: 녹색 */
     .hold-mid  { background-color: #FACC15; }   /* 5% 이상: 노랑 */
     .hold-low  { background-color: #FB923C; }   /* 5% 미만: 주황 */
+
+    /* 섹션 서브 카드 (애널리스트 컨센서스, 재무제표) */
+    .sub-card {
+        background-color: #FFFFFF;
+        border: 1px solid #CBD5E1;
+        border-radius: 14px;
+        padding: 18px 20px;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+        margin-top: 8px;
+    }
+    .sub-card-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: #1B365D;
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .target-bar-bg {
+        position: relative;
+        height: 12px;
+        background: linear-gradient(90deg, #93C5FD 0%, #CBD5E1 50%, #FCA5A5 100%);
+        border-radius: 999px;
+        margin: 18px 0 8px 0;
+    }
+    .target-marker {
+        position: absolute;
+        top: -5px;
+        width: 4px;
+        height: 22px;
+        border-radius: 2px;
+        transform: translateX(-50%);
+    }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
 # ==================== [탭 2] 관심 ETF list (퇴직연금 포트폴리오) ====================
-# 형식: (종목명, 종목코드, WY_비중%)
-# 기준: 10이상(녹색), 5이상(노랑), 5미만(주황), None(미보유/공란)
 WATCHLIST_ETFS = [
     ("TIGER 미국달러단기채권액티브", "329750.KS", 15),
     ("ACE 미국30년국채액티브", "453850.KS", 15),
@@ -231,9 +266,14 @@ WATCHLIST_ETFS = [
     ("PLUS 고배당주채권혼합", "251600.KS", 1),
 ]
 
-# ==================== [탭 3] 관심종목 (개인투자) ====================
-# 종목 리스트를 알려주시면 바로 여기에 반영하겠습니다.
-WATCHLIST_STOCKS = []
+# ==================== [탭 3] 관심종목 (개인투자) 예시 목록 ====================
+# 추후 원하시는 종목으로 자유롭게 교체하실 수 있습니다.
+WATCHLIST_STOCKS = {
+    "삼성전자 (005930)": "005930.KS",
+    "SK하이닉스 (000660)": "000660.KS",
+    "현대차 (005380)": "005380.KS",
+    "POSCO홀딩스 (005490)": "005490.KS",
+}
 
 # WY 코멘트 및 업데이트 날짜
 WY_COMMENT_DATE = "updated on 28th Dec"
@@ -245,7 +285,7 @@ WY_COMMENT = (
     "그리고 순환매를 생각하여 다른 ETF를 지켜보고 있으며, 추가로 관심 ETF 발견 시, 업데이트 할 예정입니다."
 )
 
-# 제목: Investment Dashboard (작은 글씨로 created by WY)
+# 제목
 st.markdown(
     "<h1 style='margin-bottom: 0.2rem;'>📈 Investment Dashboard "
     "<span style='font-size: 0.45em; font-weight: 400; color: #64748B;'>(created by WY)</span></h1>",
@@ -253,7 +293,7 @@ st.markdown(
 )
 st.write("상단 3개 탭을 눌러 화면을 전환할 수 있습니다. 데이터는 **1분마다 자동으로** 업데이트됩니다.")
 
-# 수급 값에 따라 +는 파란색, -는 붉은색 HTML로 변환하는 함수
+# ==================== 공용 유틸 함수 ====================
 def colorize_supply(val_str):
     text = f"{val_str}억" if val_str not in ("-", "로딩 실패") else val_str
     if val_str.startswith("+"):
@@ -262,7 +302,6 @@ def colorize_supply(val_str):
         return f"<span style='color:#E53935; font-weight:600;'>{text}</span>"
     return f"<span style='color:#666666;'>{text}</span>"
 
-# 네이버 금융 모바일 API에서 코스피/코스닥 외국인·기관 수급을 가져오는 함수
 def get_krx_investor(market_code="KOSPI"):
     url = f"https://m.stock.naver.com/api/index/{market_code}/trend"
     headers = {"User-Agent": "Mozilla/5.0"}
@@ -276,12 +315,10 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 네이버 금융 모바일 API에서 ETF/종목 현재가 + 1주/1달/6달/1년 수익률 전체 조회 (yfinance 실패 시 폴백)
 def fetch_naver_etf_full(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     price_str = None
     r1d = r1w = r1m = r6m = r1y = None
-
     try:
         basic_url = f"https://m.stock.naver.com/api/stock/{clean_code}/basic"
         res = requests.get(basic_url, headers=headers, timeout=5)
@@ -296,7 +333,6 @@ def fetch_naver_etf_full(clean_code):
                 r1d = float(str(r).replace(",", ""))
     except Exception:
         pass
-
     try:
         hist_url = f"https://m.stock.naver.com/api/stock/{clean_code}/price?pageSize=260&page=1"
         res = requests.get(hist_url, headers=headers, timeout=5)
@@ -320,10 +356,8 @@ def fetch_naver_etf_full(clean_code):
                     r1y = calc_ret_desc(252)
     except Exception:
         pass
-
     return price_str, r1d, r1w, r1m, r6m, r1y
 
-# 한국 10년물 국채금리/대용 지표 가져오기
 def get_kr_10y_bond():
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -370,7 +404,6 @@ def get_kr_10y_bond():
     err_summary = " / ".join(errors)[:45]
     return "한국 10년물 국채금리 (%)", "데이터 없음", None, f"원인: {err_summary}"
 
-# 수익률 HTML 배지 포매팅 함수
 def fmt_ret_badge(val):
     if val is None or pd.isna(val):
         return "<span class='ret-na'>-</span>"
@@ -380,7 +413,6 @@ def fmt_ret_badge(val):
         return f"<span class='ret-badge ret-down'>{val:+.2f}%</span>"
     return f"<span class='ret-badge ret-flat'>{val:+.2f}%</span>"
 
-# WY 보유 색상 박스 HTML 포매팅 함수 (10%이상 녹색, 5%이상 노랑, 5%미만 주황, 미보유 공란)
 def fmt_hold_cell(weight):
     if weight is None or pd.isna(weight) or weight <= 0:
         return ""
@@ -391,7 +423,6 @@ def fmt_hold_cell(weight):
     else:
         return "<span class='hold-dot hold-low' title='5% 미만'></span>"
 
-# 관심 ETF/종목 HTML 테이블 생성 함수
 def build_etf_html_table(item_list):
     rows_html = []
     for name, symbol, weight in item_list:
@@ -460,7 +491,30 @@ def build_etf_html_table(item_list):
     )
     return html
 
-# 1분(1m)마다 자동 갱신
+# 금액(시가총액, 재무제표)을 한국/미국 단위로 읽기 쉽게 변환하는 함수
+def fmt_large_num(val, is_kr=True):
+    if val is None or pd.isna(val):
+        return "-"
+    try:
+        v = float(val)
+        if is_kr:
+            if abs(v) >= 1e12:
+                return f"{v / 1e12:,.2f}조원"
+            elif abs(v) >= 1e8:
+                return f"{v / 1e8:,.0f}억원"
+            return f"{v:,.0f}원"
+        else:
+            if abs(v) >= 1e12:
+                return f"${v / 1e12:,.2f}T"
+            elif abs(v) >= 1e9:
+                return f"${v / 1e9:,.2f}B"
+            elif abs(v) >= 1e6:
+                return f"${v / 1e6:,.1f}M"
+            return f"${v:,.0f}"
+    except Exception:
+        return "-"
+
+# ==================== 메인 대시보드 ====================
 @st.fragment(run_every="1m")
 def show_dashboard():
     now_kst = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S")
@@ -471,10 +525,9 @@ def show_dashboard():
         if st.button("🔄 지금 새로고침"):
             st.rerun(scope="fragment")
 
-    # ==================== 상단 3개 탭 (안 2: 언더라인 리포트형, 동일 가로 크기) ====================
     tab1, tab2, tab3 = st.tabs(["📊 주요 시장 지표", "⭐ 관심 ETF (퇴직연금)", "📌 관심종목 (개인투자)"])
 
-    # [시트 1] 주요 시장 지표 화면
+    # ==================== [시트 1] 주요 시장 지표 ====================
     with tab1:
         def fetch_price(symbol):
             ticker = yf.Ticker(symbol)
@@ -568,7 +621,7 @@ def show_dashboard():
                     st.metric("금 선물 (Gold)", f"${gold_val:,.2f}" if gold_val is not None else "데이터 없음", f"{gold_pct:+.2f}%" if gold_pct is not None else None)
                     st.caption("COMEX Gold Futures (oz)  \nYahoo Finance")
 
-    # [시트 2] 관심 ETF (퇴직연금)
+    # ==================== [시트 2] 관심 ETF (퇴직연금) ====================
     with tab2:
         st.subheader("⭐ 관심 ETF list (퇴직연금 포트폴리오)")
         st.markdown(
@@ -590,23 +643,256 @@ def show_dashboard():
         table_html = build_etf_html_table(WATCHLIST_ETFS)
         st.markdown(table_html, unsafe_allow_html=True)
 
-    # [시트 3] 관심종목 (개인투자)
+    # ==================== [시트 3] 관심종목 (개인투자) - 삼성전자 예시 ====================
     with tab3:
-        st.subheader("📌 관심종목 (개인투자)")
-        if WATCHLIST_STOCKS:
-            st.caption(
-                "거래일 기준 근사치: 1주일(5일) · 1달(21일) · 6달(126일) · 1년(252일) &nbsp;|&nbsp; "
-                "**WY 보유 기준:** "
-                "🟩 10% 이상 &nbsp;&nbsp;"
-                "🟨 5% 이상 &nbsp;&nbsp;"
-                "🟧 5% 미만 &nbsp;&nbsp;"
-                "⬜ 미보유(공란)"
+        st.subheader("📌 관심종목 상세 분석 (개인투자)")
+
+        sel_col1, sel_col2 = st.columns([2, 1])
+        with sel_col1:
+            selected_label = st.selectbox(
+                "분석할 종목 선택 (기본: 삼성전자)",
+                list(WATCHLIST_STOCKS.keys()),
+                index=0,
+                key="tab3_stock_select",
             )
-            st.markdown(build_etf_html_table(WATCHLIST_STOCKS), unsafe_allow_html=True)
+        with sel_col2:
+            chart_period = st.selectbox(
+                "차트 조회 기간",
+                ["6mo", "1y", "2y", "5y"],
+                index=1,
+                key="tab3_chart_period",
+            )
+
+        ticker_sym = WATCHLIST_STOCKS[selected_label]
+        is_kr_stock = ticker_sym.endswith((".KS", ".KQ"))
+        tk = yf.Ticker(ticker_sym)
+
+        try:
+            info = tk.info or {}
+        except Exception:
+            info = {}
+
+        # 이동평균선 120일선 계산을 위해 충분한 기간 데이터 불러오기
+        fetch_per = "1y" if chart_period == "6mo" else chart_period
+        hist = tk.history(period=fetch_per)
+
+        if hist.empty or len(hist) < 2:
+            st.warning(f"{selected_label} ({ticker_sym}) 데이터를 불러오지 못했습니다.")
         else:
-            st.info("관심종목 리스트를 알려주시면 바로 이곳에 현재가·수익률 테이블을 추가해 드립니다.")
+            last_close = hist["Close"].iloc[-1]
+            prev_close = hist["Close"].iloc[-2]
+            day_pct = ((last_close - prev_close) / prev_close) * 100
+            day_open = hist["Open"].iloc[-1]
+            day_vol = hist["Volume"].iloc[-1]
+
+            market_cap = info.get("marketCap")
+            per = info.get("trailingPE") or info.get("forwardPE")
+            pbr = info.get("priceToBook")
+
+            price_fmt = f"{last_close:,.0f}원" if is_kr_stock else f"${last_close:,.2f}"
+            open_fmt = f"{day_open:,.0f}원" if is_kr_stock else f"${day_open:,.2f}"
+
+            # 1) 핵심 지표 5개 카드 (현재가, 시가총액, PER, PBR, 시가/거래량)
+            m1, m2, m3, m4, m5 = st.columns(5)
+            with m1:
+                with st.container(border=True, height=120, key="stk_metric1"):
+                    st.metric("현재가", price_fmt, f"{day_pct:+.2f}%")
+            with m2:
+                with st.container(border=True, height=120, key="stk_metric2"):
+                    st.metric("시가총액", fmt_large_num(market_cap, is_kr_stock))
+            with m3:
+                with st.container(border=True, height=120, key="stk_metric3"):
+                    st.metric("PER", f"{per:,.2f}배" if per else "-")
+            with m4:
+                with st.container(border=True, height=120, key="stk_metric4"):
+                    st.metric("PBR", f"{pbr:,.2f}배" if pbr else "-")
+            with m5:
+                with st.container(border=True, height=120, key="stk_metric5"):
+                    st.metric("시가 / 거래량", open_fmt, f"{day_vol:,.0f}주")
+
+            # 2) 인터랙티브 캔들 차트 + 고정 이동평균선 (5, 10, 20, 40, 60, 120일선) + 거래량
+            ma_config = [
+                (5, "#EF4444", "5일선"),
+                (10, "#F97316", "10일선"),
+                (20, "#EAB308", "20일선"),
+                (40, "#22C55E", "40일선"),
+                (60, "#3B82F6", "60일선"),
+                (120, "#8B5CF6", "120일선"),
+            ]
+            for window, _, col_name in ma_config:
+                hist[col_name] = hist["Close"].rolling(window=window).mean()
+
+            # 6mo 선택 시 120일선은 1y 데이터로 계산 후 최근 126거래일만 자름
+            plot_df = hist.tail(126) if chart_period == "6mo" else hist
+
+            fig = make_subplots(
+                rows=2,
+                cols=1,
+                shared_xaxes=True,
+                vertical_spacing=0.05,
+                row_heights=[0.74, 0.26],
+            )
+
+            # 캔들스틱 (한국식: 양봉 빨강, 음봉 파랑)
+            fig.add_trace(
+                go.Candlestick(
+                    x=plot_df.index,
+                    open=plot_df["Open"],
+                    high=plot_df["High"],
+                    low=plot_df["Low"],
+                    close=plot_df["Close"],
+                    name="주가",
+                    increasing_line_color="#DC2626",
+                    decreasing_line_color="#2563EB",
+                    increasing_fillcolor="#DC2626",
+                    decreasing_fillcolor="#2563EB",
+                ),
+                row=1,
+                col=1,
+            )
+
+            # 고정 이동평균선 6개 (5, 10, 20, 40, 60, 120일선)
+            for _, color, col_name in ma_config:
+                fig.add_trace(
+                    go.Scatter(
+                        x=plot_df.index,
+                        y=plot_df[col_name],
+                        mode="lines",
+                        name=col_name,
+                        line=dict(color=color, width=1.6),
+                    ),
+                    row=1,
+                    col=1,
+                )
+
+            # 거래량 막대 (양봉 빨강, 음봉 파랑)
+            vol_colors = [
+                "#DC2626" if c >= o else "#2563EB"
+                for c, o in zip(plot_df["Close"], plot_df["Open"])
+            ]
+            fig.add_trace(
+                go.Bar(
+                    x=plot_df.index,
+                    y=plot_df["Volume"],
+                    name="거래량",
+                    marker_color=vol_colors,
+                    opacity=0.65,
+                ),
+                row=2,
+                col=1,
+            )
+
+            fig.update_layout(
+                title=dict(
+                    text=f"{selected_label} 일봉 차트 (5 · 10 · 20 · 40 · 60 · 120일선)",
+                    font=dict(size=16, color="#1B365D"),
+                ),
+                height=560,
+                template="plotly_white",
+                xaxis_rangeslider_visible=False,
+                hovermode="x unified",
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                margin=dict(l=20, r=20, t=55, b=20),
+            )
+            fig.update_yaxes(title_text="가격", row=1, col=1)
+            fig.update_yaxes(title_text="거래량", row=2, col=1)
+
+            st.plotly_chart(fig, use_container_width=True)
+
+            # 3) 하단 2단 구성: 좌측 [애널리스트 목표가격 종합] / 우측 [메인 재무제표]
+            bot_left, bot_right = st.columns([1, 1.35])
+
+            with bot_left:
+                target_mean = info.get("targetMeanPrice")
+                target_high = info.get("targetHighPrice")
+                target_low = info.get("targetLowPrice")
+                analyst_cnt = info.get("numberOfAnalystOpinions")
+                rec_key = str(info.get("recommendationKey", "-")).upper().replace("_", " ")
+
+                st.markdown("<div class='sub-card'><div class='sub-card-title'>🎯 애널리스트 목표가격 종합 (Consensus)</div>", unsafe_allow_html=True)
+                if target_mean and target_low and target_high:
+                    upside = ((target_mean - last_close) / last_close) * 100
+                    t_mean_str = f"{target_mean:,.0f}원" if is_kr_stock else f"${target_mean:,.2f}"
+                    t_high_str = f"{target_high:,.0f}원" if is_kr_stock else f"${target_high:,.2f}"
+                    t_low_str = f"{target_low:,.0f}원" if is_kr_stock else f"${target_low:,.2f}"
+
+                    c_t1, c_t2, c_t3 = st.columns(3)
+                    c_t1.metric("평균 목표가", t_mean_str, f"{upside:+.1f}% 여력")
+                    c_t2.metric("최고 목표가", t_high_str)
+                    c_t3.metric("최저 목표가", t_low_str)
+
+                    # 게이지 바 위치 계산
+                    span = max(target_high - target_low, 1)
+                    cur_pos = max(0, min(100, ((last_close - target_low) / span) * 100))
+                    mean_pos = max(0, min(100, ((target_mean - target_low) / span) * 100))
+
+                    st.markdown(
+                        f"<div class='target-bar-bg'>"
+                        f"<div class='target-marker' style='left:{cur_pos}%; background:#0F172A;' title='현재가'></div>"
+                        f"<div class='target-marker' style='left:{mean_pos}%; background:#DC2626;' title='평균 목표가'></div>"
+                        f"</div>"
+                        f"<div style='display:flex; justify-content:space-between; font-size:12px; color:#64748B;'>"
+                        f"<span>최저 {t_low_str}</span>"
+                        f"<span>투자의견: <b style='color:#1B365D;'>{rec_key}</b> ({analyst_cnt or '-'}명)</span>"
+                        f"<span>최고 {t_high_str}</span>"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.info("Yahoo Finance에서 제공하는 애널리스트 목표가 컨센서스가 없습니다.")
+                st.markdown("</div>", unsafe_allow_html=True)
+
+            with bot_right:
+                st.markdown("<div class='sub-card'><div class='sub-card-title'>📑 메인 재무제표 (연간 실적 요약)</div>", unsafe_allow_html=True)
+                try:
+                    fin = tk.financials
+                    if fin is not None and not fin.empty:
+                        years = [str(c.year) for c in fin.columns[:4]]
+                        years_rev = list(reversed(years))
+
+                        def get_fin_row(row_names):
+                            for r in row_names:
+                                if r in fin.index:
+                                    vals = [fin.loc[r].iloc[i] for i in range(min(4, len(fin.columns)))]
+                                    return list(reversed(vals))
+                            return [None] * len(years_rev)
+
+                        rev_vals = get_fin_row(["Total Revenue", "Operating Revenue"])
+                        op_vals = get_fin_row(["Operating Income", "EBIT"])
+                        ni_vals = get_fin_row(["Net Income", "Net Income Common Stockholders"])
+
+                        header_cells = "".join([f"<th>{y}년</th>" for y in years_rev])
+                        rev_cells = "".join([f"<td>{fmt_large_num(v, is_kr_stock)}</td>" for v in rev_vals])
+                        op_cells = "".join([f"<td>{fmt_large_num(v, is_kr_stock)}</td>" for v in op_vals])
+                        ni_cells = "".join([f"<td>{fmt_large_num(v, is_kr_stock)}</td>" for v in ni_vals])
+
+                        opm_cells = ""
+                        for rv, ov in zip(rev_vals, op_vals):
+                            if rv and ov and not pd.isna(rv) and not pd.isna(ov) and rv != 0:
+                                opm_cells += f"<td>{(ov / rv) * 100:.1f}%</td>"
+                            else:
+                                opm_cells += "<td>-</td>"
+
+                        fin_html = (
+                            "<div class='etf-table-wrap' style='margin-top:0;'>"
+                            "<table class='etf-table'>"
+                            f"<thead><tr><th>항목</th>{header_cells}</tr></thead>"
+                            "<tbody>"
+                            f"<tr><td class='col-name'>매출액</td>{rev_cells}</tr>"
+                            f"<tr><td class='col-name'>영업이익</td>{op_cells}</tr>"
+                            f"<tr><td class='col-name'>영업이익률</td>{opm_cells}</tr>"
+                            f"<tr><td class='col-name'>당기순이익</td>{ni_cells}</tr>"
+                            "</tbody></table></div>"
+                        )
+                        st.markdown(fin_html, unsafe_allow_html=True)
+                    else:
+                        st.info("연간 재무제표 데이터를 불러오지 못했습니다.")
+                except Exception:
+                    st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
+                st.markdown("</div>", unsafe_allow_html=True)
 
 show_dashboard()
+
 
 
 
