@@ -1,9 +1,11 @@
+import os
 import streamlit as st
 import yfinance as yf
 import pandas as pd
 import requests
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -394,57 +396,130 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 안전한 날짜 필터링 헬퍼 (빈 Series / RangeIndex 비교 TypeError 완벽 방지)
+# 안전한 날짜 필터링 헬퍼 (빈 Series / RangeIndex 비교 TypeError 방지)
 def filter_since(s, cutoff_dt):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     if s is None or s.empty or not isinstance(s.index, pd.DatetimeIndex):
         return empty_s
     return s[s.index >= cutoff_dt]
 
-# FRED 시계열 데이터 조회 (2020년 이후만 가볍게 요청하여 타임아웃 방지)
-def fetch_fred_series(series_id):
+# Streamlit Secrets(또는 환경변수)에서 FRED API 키 안전하게 읽기
+def get_fred_api_key():
+    try:
+        key = st.secrets.get("FRED_API_KEY", "")
+        if key:
+            return str(key).strip().strip('"').strip("'")
+    except Exception:
+        pass
+    env_key = os.environ.get("FRED_API_KEY", "")
+    return env_key.strip().strip('"').strip("'") if env_key else ""
+
+# FRED 공식 JSON API 단일 시리즈 조회
+def fetch_fred_series_json(series_id, api_key, start_date="2019-01-01", timeout=6):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd=2020-01-01"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    if not api_key:
+        return empty_s, "API 키 미설정"
+    url = "https://api.stlouisfed.org/fred/series/observations"
+    params = {
+        "series_id": series_id,
+        "api_key": api_key,
+        "file_type": "json",
+        "observation_start": start_date,
     }
     try:
-        res = requests.get(url, headers=headers, timeout=12)
-        if res.status_code != 200 or "," not in res.text:
-            return empty_s
+        res = requests.get(url, params=params, timeout=timeout)
+        if res.status_code != 200:
+            err_msg = f"HTTP {res.status_code}"
+            try:
+                body = res.json()
+                if body.get("error_message"):
+                    msg = str(body["error_message"]).replace(api_key, "***")
+                    err_msg = f"HTTP {res.status_code}: {msg[:60]}"
+            except Exception:
+                pass
+            return empty_s, err_msg
+        data = res.json()
+        obs = data.get("observations") or []
         rows = []
-        for line in res.text.strip().split("\n")[1:]:
-            parts = line.strip().split(",")
-            if len(parts) == 2 and parts[1] not in ("", "."):
+        for item in obs:
+            val_str = str(item.get("value", "")).strip()
+            dt_str = str(item.get("date", "")).strip()
+            if val_str and val_str != "." and dt_str:
                 try:
-                    rows.append((pd.to_datetime(parts[0]), float(parts[1])))
+                    rows.append((pd.to_datetime(dt_str), float(val_str)))
                 except Exception:
                     continue
         if not rows:
-            return empty_s
+            return empty_s, "관측치 없음"
         idx, vals = zip(*rows)
-        return pd.Series(vals, index=pd.DatetimeIndex(idx)).sort_index()
-    except Exception:
-        return empty_s
+        s = pd.Series(vals, index=pd.DatetimeIndex(idx)).sort_index()
+        s = s[~s.index.duplicated(keep="last")]
+        return s, None
+    except requests.exceptions.Timeout:
+        return empty_s, "시간 초과"
+    except Exception as e:
+        return empty_s, str(e).replace(api_key, "***")[:50]
 
-# 글로벌 유동성 통합 데이터셋 (10분 캐싱)
-@st.cache_data(ttl=600)
-def load_liquidity_data():
+# FRED 8개 시리즈 + S&P 500 병렬 일괄 조회 (30분 캐싱)
+@st.cache_data(ttl=1800, show_spinner=False)
+def _load_liquidity_data_cached(api_key):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
-    walcl = fetch_fred_series("WALCL")           # 연준 총자산 (백만 달러)
-    tga = fetch_fred_series("WTREGEN")           # 재무부 일반계정 (백만 달러)
-    rrp = fetch_fred_series("RRPONTSYD")         # 역레포 (십억 달러)
-    m2 = fetch_fred_series("M2SL")               # 미국 M2 (십억 달러)
-    m1 = fetch_fred_series("M1SL")               # 미국 M1 (십억 달러)
-    hy = fetch_fred_series("BAMLH0A0HYM2")       # 하이일드 스프레드 (%)
-    nfci = fetch_fred_series("NFCI")             # 시카고 연은 금융환경지수
+    series_map = {
+        "walcl": ("WALCL", "2019-01-01"),            # 연준 총자산 (백만 달러, 주간)
+        "tga": ("WTREGEN", "2019-01-01"),            # 재무부 일반계정 (백만 달러, 주간)
+        "rrp": ("RRPONTSYD", "2019-01-01"),          # 역레포 (십억 달러, 일간)
+        "m2": ("M2SL", "2019-01-01"),                # 미국 M2 (십억 달러, 월간)
+        "m1": ("M1SL", "2019-01-01"),                # 미국 M1 (십억 달러, 월간)
+        "hy": ("BAMLH0A0HYM2", "2019-01-01"),        # 하이일드 스프레드 (%, 일간)
+        "nfci": ("NFCI", "2019-01-01"),              # 시카고 연은 금융환경지수 (주간)
+        "kr10y": ("IRLTLT01KRM156N", "2024-01-01"),  # 한국 10년물 국채금리 (%, 월간)
+    }
+
+    def _fetch_sp500():
+        try:
+            s = yf.Ticker("^GSPC").history(period="6y", interval="1d")["Close"].dropna()
+            if s.index.tz is not None:
+                s.index = s.index.tz_localize(None)
+            return s
+        except Exception:
+            return empty_s
+
+    raw = {}
+    errors = {}
+    with ThreadPoolExecutor(max_workers=9) as ex:
+        futs = {
+            k: ex.submit(fetch_fred_series_json, sid, api_key, start)
+            for k, (sid, start) in series_map.items()
+        }
+        sp_fut = ex.submit(_fetch_sp500)
+        for k, fut in futs.items():
+            s, err = fut.result()
+            raw[k] = s
+            if err:
+                errors[k] = err
+        sp500_hist = sp_fut.result()
+
+    walcl = raw.get("walcl", empty_s)
+    tga = raw.get("tga", empty_s)
+    rrp = raw.get("rrp", empty_s)
+    m2 = raw.get("m2", empty_s)
+    m1 = raw.get("m1", empty_s)
 
     # 연준 순유동성 ($T) = (WALCL - TGA) / 1e6 - RRP / 1e3
     net_liq = empty_s
     if not walcl.empty and not tga.empty:
-        df_liq = pd.DataFrame({"walcl": walcl, "tga": tga, "rrp": rrp}).ffill().dropna(subset=["walcl", "tga"])
-        df_liq["rrp"] = df_liq["rrp"].fillna(0)
-        net_liq = (df_liq["walcl"] / 1e6) - (df_liq["tga"] / 1e6) - (df_liq["rrp"] / 1e3)
+        df_liq = pd.DataFrame({"walcl": walcl, "tga": tga}).sort_index().ffill().dropna()
+        if not rrp.empty:
+            rrp_aligned = (
+                rrp.reindex(df_liq.index.union(rrp.index))
+                .sort_index()
+                .ffill()
+                .reindex(df_liq.index)
+                .fillna(0.0)
+            )
+        else:
+            rrp_aligned = 0.0
+        net_liq = (df_liq["walcl"] / 1e6) - (df_liq["tga"] / 1e6) - (rrp_aligned / 1e3)
         net_liq = net_liq.resample("W-WED").last().dropna()
 
     # M2 YoY (%) 및 M1/M2 비율 (%)
@@ -452,25 +527,35 @@ def load_liquidity_data():
     m1_m2 = empty_s
     if not m1.empty and not m2.empty:
         df_m = pd.DataFrame({"m1": m1, "m2": m2}).dropna()
-        df_m = df_m[df_m.index >= "2020-05-01"]  # 2020.05 M1 정의 변경 이후 기준
+        df_m = df_m[df_m.index >= pd.Timestamp("2020-05-01")]  # 2020.05 M1 정의 변경 이후 기준
         if not df_m.empty:
             m1_m2 = (df_m["m1"] / df_m["m2"]) * 100
-
-    # S&P 500 (5년 주간 비교용)
-    try:
-        sp500_hist = yf.Ticker("^GSPC").history(period="6y", interval="1d")["Close"].dropna()
-        sp500_hist.index = sp500_hist.index.tz_localize(None)
-    except Exception:
-        sp500_hist = empty_s
 
     return {
         "net_liq": net_liq,
         "m2_yoy": m2_yoy,
         "m1_m2": m1_m2,
-        "hy": hy,
-        "nfci": nfci,
+        "hy": raw.get("hy", empty_s),
+        "nfci": raw.get("nfci", empty_s),
+        "kr10y": raw.get("kr10y", empty_s),
         "sp500": sp500_hist,
+        "errors": errors,
     }
+
+def load_liquidity_data(api_key):
+    empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    if not api_key:
+        return {
+            "net_liq": empty_s,
+            "m2_yoy": empty_s,
+            "m1_m2": empty_s,
+            "hy": empty_s,
+            "nfci": empty_s,
+            "kr10y": empty_s,
+            "sp500": empty_s,
+            "errors": {},
+        }
+    return _load_liquidity_data_cached(api_key)
 
 # 네이버 금융 모바일 API: 시총·PER·PBR·배당률·평균목표가·투자의견 + 개별 리포트 목록(링크 포함) 조회
 def fetch_naver_stock_summary(clean_code):
@@ -594,33 +679,14 @@ def fetch_naver_etf_full(clean_code):
         pass
     return price_str, r1d, r1w, r1m, r6m, r1y
 
-def get_kr_10y_bond():
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    }
-    errors = []
-    try:
-        fred_url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01KRM156N&cosd=2024-01-01"
-        res = requests.get(fred_url, headers=headers, timeout=7)
-        if res.status_code == 200 and "," in res.text:
-            lines = [
-                line.strip()
-                for line in res.text.strip().split("\n")
-                if line.strip() and "," in line and not line.endswith(".")
-            ]
-            data_lines = [l for l in lines if l[0].isdigit()]
-            if len(data_lines) >= 2:
-                last_date, last_val = data_lines[-1].split(",")
-                prev_date, prev_val = data_lines[-2].split(",")
-                val = float(last_val)
-                diff = val - float(prev_val)
-                return "한국 10년물 국채금리 (%)", f"{val:,.2f}%", f"{diff:+.2f}%p", f"FRED ({last_date[:7]})"
-            else:
-                errors.append(f"FRED 데이터부족({len(data_lines)})")
-        else:
-            errors.append(f"FRED HTTP {res.status_code}")
-    except Exception as e:
-        errors.append(f"FRED 에러: {str(e)[:20]}")
+# 한국 10년물 국채금리 (병렬 로드된 FRED API 결과 우선 → 실패/미설정 시 국고채 ETF 폴백)
+def get_kr_10y_bond(kr10y_series=None, kr10y_err=None):
+    if kr10y_series is not None and len(kr10y_series) >= 2:
+        last_val = kr10y_series.iloc[-1]
+        prev_val = kr10y_series.iloc[-2]
+        last_date = kr10y_series.index[-1].strftime("%Y-%m")
+        diff = last_val - prev_val
+        return "한국 10년물 국채금리 (%)", f"{last_val:,.2f}%", f"{diff:+.2f}%p", f"FRED API ({last_date})"
 
     for etf_code, etf_name in [
         ("148070.KS", "국고채10년 ETF (148070)"),
@@ -634,11 +700,11 @@ def get_kr_10y_bond():
                 prev = hist["Close"].iloc[-2]
                 pct = ((last - prev) / prev) * 100
                 return etf_name, f"{last:,.0f}원", f"{pct:+.2f}%", "금리 대신 ETF (Yahoo Finance)"
-        except Exception as e:
-            errors.append(f"{etf_code}:{str(e)[:15]}")
+        except Exception:
+            pass
 
-    err_summary = " / ".join(errors)[:45]
-    return "한국 10년물 국채금리 (%)", "데이터 없음", None, f"원인: {err_summary}"
+    reason = kr10y_err or "FRED_API_KEY 미설정"
+    return "한국 10년물 국채금리 (%)", "데이터 없음", None, f"원인: {reason[:40]}"
 
 def fmt_ret_badge(val):
     if val is None or pd.isna(val):
@@ -793,10 +859,15 @@ def show_dashboard():
                 return last, diff, pct
             return None, None, None
 
+        fred_api_key = get_fred_api_key()
+        liq = load_liquidity_data(fred_api_key)
+
         kospi_val, kospi_diff, kospi_pct = fetch_price("^KS11")
         kosdaq_val, kosdaq_diff, kosdaq_pct = fetch_price("^KQ11")
         usdkrw_val, usdkrw_diff, usdkrw_pct = fetch_price("KRW=X")
-        kr10y_title, kr10y_val_str, kr10y_delta_str, kr10y_src = get_kr_10y_bond()
+        kr10y_title, kr10y_val_str, kr10y_delta_str, kr10y_src = get_kr_10y_bond(
+            liq["kr10y"], liq["errors"].get("kr10y")
+        )
         kospi_for, kospi_inst = get_krx_investor("KOSPI")
         kosdaq_for, kosdaq_inst = get_krx_investor("KOSDAQ")
 
@@ -872,12 +943,11 @@ def show_dashboard():
                     st.metric("금 선물 (Gold)", f"${gold_val:,.2f}" if gold_val is not None else "데이터 없음", f"{gold_pct:+.2f}%" if gold_pct is not None else None)
                     st.caption("COMEX Gold Futures (oz)  \nYahoo Finance")
 
-        # ==================== [시트 1 하단] 글로벌 유동성 (Global Liquidity) ====================
-        liq = load_liquidity_data()
+        # ==================== [시트 1 하단] 글로벌 유동성 (FRED 공식 API · 병렬 조회) ====================
         with st.container(border=True, key="group_liq"):
             lh1, lh2 = st.columns([3.5, 1.0])
             with lh1:
-                st.markdown("<div class='pill-badge pill-liq'>💧 글로벌 유동성 (Global Liquidity · FRED)</div>", unsafe_allow_html=True)
+                st.markdown("<div class='pill-badge pill-liq'>💧 글로벌 유동성 (Global Liquidity · FRED API)</div>", unsafe_allow_html=True)
             with lh2:
                 liq_years = st.radio(
                     "유동성 기간",
@@ -888,146 +958,159 @@ def show_dashboard():
                     key="tab1_liq_period",
                 )
 
-            def last_two(s):
-                if s is not None and len(s) >= 2 and isinstance(s.index, pd.DatetimeIndex):
-                    return s.iloc[-1], s.iloc[-1] - s.iloc[-2], s.index[-1].strftime("%y.%m.%d")
-                elif s is not None and len(s) == 1 and isinstance(s.index, pd.DatetimeIndex):
-                    return s.iloc[-1], None, s.index[-1].strftime("%y.%m.%d")
-                return None, None, "-"
-
-            nl_v, nl_d, nl_dt = last_two(liq["net_liq"])
-            m2_v, m2_d, m2_dt = last_two(liq["m2_yoy"])
-            mm_v, mm_d, mm_dt = last_two(liq["m1_m2"])
-            hy_v, hy_d, hy_dt = last_two(liq["hy"])
-            nf_v, nf_d, nf_dt = last_two(liq["nfci"])
-
-            LIQ_BOX_H = 155
-            lc1, lc2, lc3, lc4, lc5 = st.columns(5)
-            with lc1:
-                with st.container(border=True, height=LIQ_BOX_H, key="liq_box1"):
-                    st.metric("연준 순유동성 ($T)", f"${nl_v:,.2f}T" if nl_v is not None else "데이터 없음", f"{nl_d:+.2f}T" if nl_d is not None else None)
-                    st.caption(f"WALCL - TGA - RRP  \n주간 ({nl_dt})")
-            with lc2:
-                with st.container(border=True, height=LIQ_BOX_H, key="liq_box2"):
-                    st.metric("미국 M2 YoY (%)", f"{m2_v:+.2f}%" if m2_v is not None else "데이터 없음", f"{m2_d:+.2f}%p" if m2_d is not None else None)
-                    st.caption(f"총통화 전년비 증감  \n월간 ({m2_dt})")
-            with lc3:
-                with st.container(border=True, height=LIQ_BOX_H, key="liq_box3"):
-                    st.metric("M1 / M2 비율 (%)", f"{mm_v:.1f}%" if mm_v is not None else "데이터 없음", f"{mm_d:+.2f}%p" if mm_d is not None else None)
-                    st.caption(f"단기 대기 자금 비중  \n월간 ({mm_dt})")
-            with lc4:
-                with st.container(border=True, height=LIQ_BOX_H, key="liq_box4"):
-                    st.metric("하이일드 스프레드", f"{hy_v:.2f}%" if hy_v is not None else "데이터 없음", f"{hy_d:+.2f}%p" if hy_d is not None else None, delta_color="inverse")
-                    st.caption(f"신용위험 (낮을수록 안정)  \n일간 ({hy_dt})")
-            with lc5:
-                with st.container(border=True, height=LIQ_BOX_H, key="liq_box5"):
-                    st.metric("금융환경지수 (NFCI)", f"{nf_v:+.2f}" if nf_v is not None else "데이터 없음", f"{nf_d:+.2f}" if nf_d is not None else None, delta_color="inverse")
-                    st.caption(f"0 미만 시 유동성 완화  \n주간 ({nf_dt})")
-
-            # 유동성 차트 기간 필터링 (안전한 filter_since 사용)
-            yr_num = {"1년": 1, "3년": 3, "5년": 5}[liq_years]
-            cutoff_dt = pd.Timestamp.now() - pd.DateOffset(years=yr_num)
-
-            ch_l, ch_r = st.columns(2)
-
-            # 좌측 차트: 연준 순유동성 vs S&P 500
-            with ch_l:
-                nl_s = filter_since(liq["net_liq"], cutoff_dt)
-                sp_s = filter_since(liq["sp500"], cutoff_dt)
-                if not nl_s.empty and not sp_s.empty:
-                    fig_l = make_subplots(specs=[[{"secondary_y": True}]])
-                    fig_l.add_trace(
-                        go.Scatter(
-                            x=nl_s.index, y=nl_s.values,
-                            name="연준 순유동성 ($T)",
-                            mode="lines",
-                            line=dict(color="#3730A3", width=2),
-                            fill="tozeroy",
-                            fillcolor="rgba(55, 48, 163, 0.08)",
-                        ),
-                        secondary_y=False,
-                    )
-                    fig_l.add_trace(
-                        go.Scatter(
-                            x=sp_s.index, y=sp_s.values,
-                            name="S&P 500",
-                            mode="lines",
-                            line=dict(color="#DC2626", width=1.8),
-                        ),
-                        secondary_y=True,
-                    )
-                    fig_l.update_layout(
-                        title=dict(text=f"연준 순유동성 ($T) vs S&P 500 ({liq_years})", font=dict(size=13.5, color="#1B365D")),
-                        height=310,
-                        template="plotly_white",
-                        hovermode="x unified",
-                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=11)),
-                        margin=dict(l=10, r=10, t=40, b=10),
-                    )
-                    fig_l.update_yaxes(title_text="$T", secondary_y=False, showgrid=True)
-                    fig_l.update_yaxes(title_text="S&P 500", secondary_y=True, showgrid=False)
-                    st.plotly_chart(fig_l, use_container_width=True)
-                else:
-                    st.info("FRED 연준 순유동성 데이터를 불러오지 못했습니다. 상단 [지금 새로고침]을 눌러보세요.")
-
-            # 우측 차트: 하이일드·M2 YoY / M1·M2·NFCI 선택 보기
-            with ch_r:
-                liq_chart_mode = st.radio(
-                    "우측 차트 선택",
-                    ["하이일드 스프레드 vs M2 YoY", "M1/M2 비율 vs 금융환경지수(NFCI)"],
-                    horizontal=True,
-                    label_visibility="collapsed",
-                    key="tab1_liq_chart_mode",
+            if not fred_api_key:
+                st.info(
+                    "**FRED 공식 API 키가 아직 등록되지 않았습니다.** "
+                    "Streamlit Cloud 우측 하단 **`Manage app` → `⋮` → `Settings` → `Secrets`**에 "
+                    "`FRED_API_KEY = \"발급받은_32자리_키\"`를 입력하고 저장해 주세요. "
+                    "(키 등록 전에는 로딩 지연을 막기 위해 외부 요청을 건너뜁니다.)"
                 )
-                fig_r = make_subplots(specs=[[{"secondary_y": True}]])
-                has_data = False
-                if liq_chart_mode == "하이일드 스프레드 vs M2 YoY":
-                    hy_s = filter_since(liq["hy"], cutoff_dt)
-                    m2_s = filter_since(liq["m2_yoy"], cutoff_dt)
-                    if not hy_s.empty:
-                        has_data = True
-                        fig_r.add_trace(
-                            go.Scatter(x=hy_s.index, y=hy_s.values, name="하이일드 스프레드 (%)", mode="lines", line=dict(color="#E11D48", width=1.8)),
-                            secondary_y=False,
-                        )
-                    if not m2_s.empty:
-                        has_data = True
-                        fig_r.add_trace(
-                            go.Scatter(x=m2_s.index, y=m2_s.values, name="미국 M2 YoY (%)", mode="lines", line=dict(color="#0F766E", width=2)),
-                            secondary_y=True,
-                        )
-                    fig_r.update_yaxes(title_text="HY Spread (%)", secondary_y=False)
-                    fig_r.update_yaxes(title_text="M2 YoY (%)", secondary_y=True, showgrid=False)
-                else:
-                    mm_s = filter_since(liq["m1_m2"], cutoff_dt)
-                    nf_s = filter_since(liq["nfci"], cutoff_dt)
-                    if not mm_s.empty:
-                        has_data = True
-                        fig_r.add_trace(
-                            go.Scatter(x=mm_s.index, y=mm_s.values, name="M1 / M2 비율 (%)", mode="lines", line=dict(color="#2563EB", width=2)),
-                            secondary_y=False,
-                        )
-                    if not nf_s.empty:
-                        has_data = True
-                        fig_r.add_trace(
-                            go.Scatter(x=nf_s.index, y=nf_s.values, name="금융환경지수 (NFCI)", mode="lines", line=dict(color="#D97706", width=1.8)),
-                            secondary_y=True,
-                        )
-                        fig_r.add_hline(y=0, line_dash="dot", line_color="#94A3B8", secondary_y=True)
-                    fig_r.update_yaxes(title_text="M1/M2 (%)", secondary_y=False)
-                    fig_r.update_yaxes(title_text="NFCI", secondary_y=True, showgrid=False)
+            else:
+                liq_errors = {k: v for k, v in liq["errors"].items() if k != "kr10y"}
+                if liq_errors:
+                    err_summary = ", ".join(f"{k.upper()}({v})" for k, v in liq_errors.items())
+                    st.warning(f"일부 FRED 지표 조회 실패: {err_summary}")
 
-                if has_data:
-                    fig_r.update_layout(
-                        height=272,
-                        template="plotly_white",
-                        hovermode="x unified",
-                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=11)),
-                        margin=dict(l=10, r=10, t=26, b=10),
+                def last_two(s):
+                    if s is not None and len(s) >= 2 and isinstance(s.index, pd.DatetimeIndex):
+                        return s.iloc[-1], s.iloc[-1] - s.iloc[-2], s.index[-1].strftime("%y.%m.%d")
+                    elif s is not None and len(s) == 1 and isinstance(s.index, pd.DatetimeIndex):
+                        return s.iloc[-1], None, s.index[-1].strftime("%y.%m.%d")
+                    return None, None, "-"
+
+                nl_v, nl_d, nl_dt = last_two(liq["net_liq"])
+                m2_v, m2_d, m2_dt = last_two(liq["m2_yoy"])
+                mm_v, mm_d, mm_dt = last_two(liq["m1_m2"])
+                hy_v, hy_d, hy_dt = last_two(liq["hy"])
+                nf_v, nf_d, nf_dt = last_two(liq["nfci"])
+
+                LIQ_BOX_H = 155
+                lc1, lc2, lc3, lc4, lc5 = st.columns(5)
+                with lc1:
+                    with st.container(border=True, height=LIQ_BOX_H, key="liq_box1"):
+                        st.metric("연준 순유동성 ($T)", f"${nl_v:,.2f}T" if nl_v is not None else "데이터 없음", f"{nl_d:+.2f}T" if nl_d is not None else None)
+                        st.caption(f"WALCL - TGA - RRP  \n주간 ({nl_dt})")
+                with lc2:
+                    with st.container(border=True, height=LIQ_BOX_H, key="liq_box2"):
+                        st.metric("미국 M2 YoY (%)", f"{m2_v:+.2f}%" if m2_v is not None else "데이터 없음", f"{m2_d:+.2f}%p" if m2_d is not None else None)
+                        st.caption(f"총통화 전년비 증감  \n월간 ({m2_dt})")
+                with lc3:
+                    with st.container(border=True, height=LIQ_BOX_H, key="liq_box3"):
+                        st.metric("M1 / M2 비율 (%)", f"{mm_v:.1f}%" if mm_v is not None else "데이터 없음", f"{mm_d:+.2f}%p" if mm_d is not None else None)
+                        st.caption(f"단기 대기 자금 비중  \n월간 ({mm_dt})")
+                with lc4:
+                    with st.container(border=True, height=LIQ_BOX_H, key="liq_box4"):
+                        st.metric("하이일드 스프레드", f"{hy_v:.2f}%" if hy_v is not None else "데이터 없음", f"{hy_d:+.2f}%p" if hy_d is not None else None, delta_color="inverse")
+                        st.caption(f"신용위험 (낮을수록 안정)  \n일간 ({hy_dt})")
+                with lc5:
+                    with st.container(border=True, height=LIQ_BOX_H, key="liq_box5"):
+                        st.metric("금융환경지수 (NFCI)", f"{nf_v:+.2f}" if nf_v is not None else "데이터 없음", f"{nf_d:+.2f}" if nf_d is not None else None, delta_color="inverse")
+                        st.caption(f"0 미만 시 유동성 완화  \n주간 ({nf_dt})")
+
+                # 유동성 차트 기간 필터링
+                yr_num = {"1년": 1, "3년": 3, "5년": 5}[liq_years]
+                cutoff_dt = pd.Timestamp.now() - pd.DateOffset(years=yr_num)
+
+                ch_l, ch_r = st.columns(2)
+
+                # 좌측 차트: 연준 순유동성 vs S&P 500
+                with ch_l:
+                    nl_s = filter_since(liq["net_liq"], cutoff_dt)
+                    sp_s = filter_since(liq["sp500"], cutoff_dt)
+                    if not nl_s.empty and not sp_s.empty:
+                        fig_l = make_subplots(specs=[[{"secondary_y": True}]])
+                        fig_l.add_trace(
+                            go.Scatter(
+                                x=nl_s.index, y=nl_s.values,
+                                name="연준 순유동성 ($T)",
+                                mode="lines",
+                                line=dict(color="#3730A3", width=2),
+                                fill="tozeroy",
+                                fillcolor="rgba(55, 48, 163, 0.08)",
+                            ),
+                            secondary_y=False,
+                        )
+                        fig_l.add_trace(
+                            go.Scatter(
+                                x=sp_s.index, y=sp_s.values,
+                                name="S&P 500",
+                                mode="lines",
+                                line=dict(color="#DC2626", width=1.8),
+                            ),
+                            secondary_y=True,
+                        )
+                        fig_l.update_layout(
+                            title=dict(text=f"연준 순유동성 ($T) vs S&P 500 ({liq_years})", font=dict(size=13.5, color="#1B365D")),
+                            height=310,
+                            template="plotly_white",
+                            hovermode="x unified",
+                            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=11)),
+                            margin=dict(l=10, r=10, t=40, b=10),
+                        )
+                        fig_l.update_yaxes(title_text="$T", secondary_y=False, showgrid=True)
+                        fig_l.update_yaxes(title_text="S&P 500", secondary_y=True, showgrid=False)
+                        st.plotly_chart(fig_l, use_container_width=True)
+                    else:
+                        st.info("연준 순유동성 차트 데이터를 불러오지 못했습니다.")
+
+                # 우측 차트: 하이일드·M2 YoY / M1·M2·NFCI 선택 보기
+                with ch_r:
+                    liq_chart_mode = st.radio(
+                        "우측 차트 선택",
+                        ["하이일드 스프레드 vs M2 YoY", "M1/M2 비율 vs 금융환경지수(NFCI)"],
+                        horizontal=True,
+                        label_visibility="collapsed",
+                        key="tab1_liq_chart_mode",
                     )
-                    st.plotly_chart(fig_r, use_container_width=True)
-                else:
-                    st.info("FRED 유동성 차트 데이터를 불러오지 못했습니다. 상단 [지금 새로고침]을 눌러보세요.")
+                    fig_r = make_subplots(specs=[[{"secondary_y": True}]])
+                    has_data = False
+                    if liq_chart_mode == "하이일드 스프레드 vs M2 YoY":
+                        hy_s = filter_since(liq["hy"], cutoff_dt)
+                        m2_s = filter_since(liq["m2_yoy"], cutoff_dt)
+                        if not hy_s.empty:
+                            has_data = True
+                            fig_r.add_trace(
+                                go.Scatter(x=hy_s.index, y=hy_s.values, name="하이일드 스프레드 (%)", mode="lines", line=dict(color="#E11D48", width=1.8)),
+                                secondary_y=False,
+                            )
+                        if not m2_s.empty:
+                            has_data = True
+                            fig_r.add_trace(
+                                go.Scatter(x=m2_s.index, y=m2_s.values, name="미국 M2 YoY (%)", mode="lines", line=dict(color="#0F766E", width=2)),
+                                secondary_y=True,
+                            )
+                        fig_r.update_yaxes(title_text="HY Spread (%)", secondary_y=False)
+                        fig_r.update_yaxes(title_text="M2 YoY (%)", secondary_y=True, showgrid=False)
+                    else:
+                        mm_s = filter_since(liq["m1_m2"], cutoff_dt)
+                        nf_s = filter_since(liq["nfci"], cutoff_dt)
+                        if not mm_s.empty:
+                            has_data = True
+                            fig_r.add_trace(
+                                go.Scatter(x=mm_s.index, y=mm_s.values, name="M1 / M2 비율 (%)", mode="lines", line=dict(color="#2563EB", width=2)),
+                                secondary_y=False,
+                            )
+                        if not nf_s.empty:
+                            has_data = True
+                            fig_r.add_trace(
+                                go.Scatter(x=nf_s.index, y=nf_s.values, name="금융환경지수 (NFCI)", mode="lines", line=dict(color="#D97706", width=1.8)),
+                                secondary_y=True,
+                            )
+                            fig_r.add_hline(y=0, line_dash="dot", line_color="#94A3B8", secondary_y=True)
+                        fig_r.update_yaxes(title_text="M1/M2 (%)", secondary_y=False)
+                        fig_r.update_yaxes(title_text="NFCI", secondary_y=True, showgrid=False)
+
+                    if has_data:
+                        fig_r.update_layout(
+                            height=272,
+                            template="plotly_white",
+                            hovermode="x unified",
+                            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=11)),
+                            margin=dict(l=10, r=10, t=26, b=10),
+                        )
+                        st.plotly_chart(fig_r, use_container_width=True)
+                    else:
+                        st.info("유동성 차트 데이터를 불러오지 못했습니다.")
 
     # ==================== [시트 2] 관심 ETF (퇴직연금) ====================
     with tab2:
@@ -1422,6 +1505,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
