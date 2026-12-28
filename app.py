@@ -2,7 +2,6 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import requests
-from bs4 import BeautifulSoup
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime
@@ -339,7 +338,7 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 네이버 금융: 시총·PER·PBR·배당률·평균목표가·투자의견 + 실제 증권사 리포트 목록(작성일·증권사·제목)
+# 네이버 금융: 시총·PER·PBR·배당률·평균목표가·투자의견 + 개별 리포트 목록(모바일 API 직접 추출)
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     out = {
@@ -353,7 +352,6 @@ def fetch_naver_stock_summary(clean_code):
         "reports": [],
     }
 
-    # 1) 모바일 integration API: 시총, PER, PBR, 배당률, 평균 목표가, 투자의견
     try:
         url = f"https://m.stock.naver.com/api/stock/{clean_code}/integration"
         res = requests.get(url, headers=headers, timeout=5)
@@ -380,34 +378,33 @@ def fetch_naver_stock_summary(clean_code):
                 out["rec_text"] = f"{rec} / 5.0"
             if cons.get("createDate"):
                 out["report_date"] = str(cons.get("createDate"))[:10]
-    except Exception:
-        pass
 
-    # 2) 네이버 금융 PC 종목분석 리포트 페이지 파싱 (작성일, 증권사, 리포트 제목)
-    try:
-        rep_url = f"https://finance.naver.com/research/company_list.naver?searchType=itemCode&itemCode={clean_code}"
-        res = requests.get(rep_url, headers=headers, timeout=5)
-        res.encoding = "euc-kr"
-        soup = BeautifulSoup(res.text, "html.parser")
-        for tr in soup.select("table.type_1 tr"):
-            tds = tr.select("td")
-            if len(tds) >= 5:
-                title_tag = tds[1].select_one("a")
-                title = title_tag.get_text(strip=True) if title_tag else ""
-                broker = tds[2].get_text(strip=True)
-                rdate = tds[4].get_text(strip=True)
-                if title and broker:
-                    out["reports"].append({
-                        "date": rdate,
-                        "broker": broker,
-                        "title": title,
-                        "target": None,
-                        "opinion": "-",
-                    })
-                    if len(out["reports"]) >= 6:
-                        break
-        if out["reports"] and out["reports"][0]["date"]:
-            out["report_date"] = out["reports"][0]["date"]
+            # 모바일 integration API의 researches 리스트에서 직접 추출 (wdt: 날짜, bnm: 증권사, tit: 제목)
+            researches = data.get("researches") or []
+            if isinstance(researches, list):
+                for r in researches[:6]:
+                    raw_date = str(
+                        r.get("wdt") or r.get("writeDate") or r.get("wdate") or ""
+                    ).strip()
+                    if len(raw_date) == 8 and raw_date.isdigit():
+                        rdate = f"{raw_date[2:4]}.{raw_date[4:6]}.{raw_date[6:8]}"
+                    else:
+                        rdate = raw_date[:10]
+
+                    broker = str(
+                        r.get("bnm") or r.get("brokerName") or r.get("officeName") or "-"
+                    ).strip()
+                    title = str(r.get("tit") or r.get("title") or "-").strip()
+
+                    if broker != "-" or title != "-":
+                        out["reports"].append({
+                            "date": rdate,
+                            "broker": broker,
+                            "title": title,
+                        })
+
+                if out["reports"] and out["reports"][0]["date"]:
+                    out["report_date"] = out["reports"][0]["date"]
     except Exception:
         pass
 
@@ -1060,6 +1057,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
