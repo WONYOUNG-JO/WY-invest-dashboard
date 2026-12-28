@@ -4,6 +4,7 @@ import pandas as pd
 import requests
 import re
 import html
+from bs4 import BeautifulSoup
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime
@@ -375,7 +376,77 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 개별 리포트 목표가 추출 (HTML 엔티티 해제 + 유연한 정규식 적용)
+# 증권사명 정규화 (예: "IBK투자증권" -> "ibk", "하나증권" -> "하나")
+def normalize_broker(name):
+    s = str(name or "").strip().lower()
+    for suf in ["투자증권", "금융투자", "증권", "리서치", "투자"]:
+        s = s.replace(suf, "")
+    return s.strip()
+
+# FnGuide 컨센서스 조회: 증권사별 목표가 및 최고/최저 목표가 확보
+def fetch_fnguide_consensus(clean_code):
+    out = {"high": None, "low": None, "broker_targets": {}}
+    url = f"https://comp.fnguide.com/SVO2/ASP/SVD_Consensus.asp?pGB=1&gicode=A{clean_code}"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://comp.fnguide.com/",
+    }
+    try:
+        res = requests.get(url, headers=headers, timeout=5)
+        if res.status_code != 200:
+            return out
+        res.encoding = "utf-8"
+        soup = BeautifulSoup(res.text, "html.parser")
+        targets = []
+
+        # 테이블에서 증권사별 목표주가 추출
+        for tr in soup.select("table tr"):
+            tds = [td.get_text(" ", strip=True) for td in tr.select("td")]
+            if len(tds) >= 3:
+                # 증권사 이름이 포함된 행 탐색
+                broker_cell = None
+                price_val = None
+                for idx, txt in enumerate(tds[:3]):
+                    if any(k in txt for k in ["증권", "투자", "금융", "메리츠", "키움", "하나", "삼성", "미래", "한국", "NH", "KB", "신한", "유진", "대신", "교보", "현대", "흥국", "다올", "SK", "LS", "IBK", "DS", "iM", "BNK", "DB", "한화", "유안타", "상상인"]):
+                        broker_cell = txt
+                        break
+                if broker_cell:
+                    for txt in tds:
+                        m = re.fullmatch(r"([0-9]{1,3}(?:,[0-9]{3})+)", txt.strip())
+                        if m:
+                            val = float(m.group(1).replace(",", ""))
+                            if val >= 1000:
+                                price_val = val
+                                break
+                    if price_val:
+                        targets.append(price_val)
+                        norm = normalize_broker(broker_cell)
+                        if norm and norm not in out["broker_targets"]:
+                            out["broker_targets"][norm] = price_val
+
+        # 본문 텍스트에서 최고/최저 목표주가 직접 탐색
+        plain = soup.get_text(" ", strip=True)
+        m_hi = re.search(r"최고[^0-9]{0,15}([0-9,]{4,10})", plain)
+        m_lo = re.search(r"최저[^0-9]{0,15}([0-9,]{4,10})", plain)
+        if m_hi:
+            v = float(m_hi.group(1).replace(",", ""))
+            if v >= 1000:
+                out["high"] = v
+        if m_lo:
+            v = float(m_lo.group(1).replace(",", ""))
+            if v >= 1000:
+                out["low"] = v
+
+        if targets:
+            if out["high"] is None:
+                out["high"] = max(targets)
+            if out["low"] is None:
+                out["low"] = min(targets)
+    except Exception:
+        pass
+    return out
+
+# 개별 리포트 목표가 추출 (네이버 원문 폴백)
 def extract_report_target_price(rid):
     if not rid:
         return None
@@ -383,25 +454,9 @@ def extract_report_target_price(rid):
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Referer": "https://finance.naver.com/",
     }
-
-    # 1차: 모바일 리포트 상세 API
-    try:
-        m_url = f"https://m.stock.naver.com/api/research/company/{rid}"
-        m_res = requests.get(m_url, headers=headers, timeout=2.5)
-        if m_res.status_code == 200:
-            m_data = m_res.json()
-            tp = m_data.get("goalPrice") or m_data.get("targetPrice") or m_data.get("priceTarget")
-            if tp:
-                val = float(str(tp).replace(",", ""))
-                if val > 0:
-                    return val
-    except Exception:
-        pass
-
-    # 2차: PC 원문 페이지에서 HTML 태그·특수문자 제거 후 '목표가' 뒤 숫자 추출
     try:
         p_url = f"https://finance.naver.com/research/company_read.naver?nid={rid}"
-        p_res = requests.get(p_url, headers=headers, timeout=3)
+        p_res = requests.get(p_url, headers=headers, timeout=2.5)
         if p_res.status_code == 200:
             html_text = p_res.content.decode("euc-kr", errors="ignore")
             if "목표가" not in html_text:
@@ -414,10 +469,9 @@ def extract_report_target_price(rid):
                     return val
     except Exception:
         pass
-
     return None
 
-# 네이버 금융: 시총·PER·PBR·배당률·평균목표가·투자의견 + 개별 리포트(목표가·링크 포함) 조회
+# 네이버 금융 + FnGuide: 시총·PER·PBR·배당률·목표가(평균/최고/최저)·개별 리포트 조회
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     out = {
@@ -426,10 +480,18 @@ def fetch_naver_stock_summary(clean_code):
         "pbr": None,
         "div_yield": None,
         "target_mean": None,
+        "target_high": None,
+        "target_low": None,
         "rec_text": None,
         "report_date": None,
         "reports": [],
     }
+
+    # FnGuide에서 최고/최저 및 증권사별 목표가 확보
+    fn_cons = fetch_fnguide_consensus(clean_code)
+    out["target_high"] = fn_cons.get("high")
+    out["target_low"] = fn_cons.get("low")
+    broker_map = fn_cons.get("broker_targets") or {}
 
     try:
         url = f"https://m.stock.naver.com/api/stock/{clean_code}/integration"
@@ -476,6 +538,7 @@ def fetch_naver_stock_summary(clean_code):
                     title = str(r.get("tit") or r.get("title") or "-").strip()
                     rid = r.get("id") or r.get("nid")
 
+                    # 1) API 필드 → 2) FnGuide 증권사 매칭 → 3) 네이버 원문 폴백
                     target_val = None
                     raw_tp = r.get("goalPrice") or r.get("targetPrice") or r.get("priceTarget")
                     if raw_tp:
@@ -483,6 +546,11 @@ def fetch_naver_stock_summary(clean_code):
                             target_val = float(str(raw_tp).replace(",", ""))
                         except Exception:
                             target_val = None
+
+                    if target_val is None and broker != "-":
+                        norm_b = normalize_broker(broker)
+                        if norm_b in broker_map:
+                            target_val = broker_map[norm_b]
 
                     if target_val is None and rid:
                         target_val = extract_report_target_price(rid)
@@ -1045,8 +1113,8 @@ def show_dashboard():
                         apt = {}
 
                     target_mean = info.get("targetMeanPrice") or apt.get("mean") or naver_sum.get("target_mean")
-                    target_high = info.get("targetHighPrice") or apt.get("high") or (max(rep_targets) if rep_targets else None)
-                    target_low = info.get("targetLowPrice") or apt.get("low") or (min(rep_targets) if rep_targets else None)
+                    target_high = info.get("targetHighPrice") or apt.get("high") or naver_sum.get("target_high") or (max(rep_targets) if rep_targets else None)
+                    target_low = info.get("targetLowPrice") or apt.get("low") or naver_sum.get("target_low") or (min(rep_targets) if rep_targets else None)
                     analyst_cnt = info.get("numberOfAnalystOpinions")
                     rec_key = info.get("recommendationKey")
                     rec_str = str(rec_key).upper().replace("_", " ") if rec_key else (naver_sum.get("rec_text") or "-")
@@ -1195,6 +1263,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
