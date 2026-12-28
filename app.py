@@ -29,7 +29,7 @@ st.markdown(
     "<span style='font-size: 0.45em; font-weight: 400; color: #555555;'>(created by WY)</span></h1>",
     unsafe_allow_html=True,
 )
-st.write("야후 파이낸스 및 네이버 금융 데이터를 **1분마다 자동으로** 불러옵니다.")
+st.write("야후 파이낸스, 네이버 금융 및 FRED 데이터를 **1분마다 자동으로** 불러옵니다.")
 
 # 수급 값에 따라 +는 파란색, -는 붉은색 HTML로 변환하는 함수
 def colorize_supply(val_str):
@@ -54,29 +54,66 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 네이버 금융에서 한국 10년물 국채금리(%) 및 전일 대비(%p)를 가져오는 함수
+# 한국 10년물 국채금리(%) 및 전일/전월 대비(%p)를 가져오는 함수 (3단계 안전장치)
 def get_kr_10y_bond():
-    url = "https://finance.naver.com/marketindex/interestDetail.naver?marketindexCd=IRR_GOVT10Y"
     headers = {"User-Agent": "Mozilla/5.0"}
+
+    # 1차 시도: 네이버 금융 모바일 API
     try:
+        api_url = "https://m.stock.naver.com/api/marketindex/bond/IRR_GOVT10Y"
+        res = requests.get(api_url, headers=headers, timeout=5)
+        if res.status_code == 200:
+            data = res.json()
+            price_str = data.get("closePrice") or data.get("price") or data.get("nowVal")
+            diff_str = data.get("fluctuations") or data.get("changeVal") or "0"
+            if price_str is not None:
+                val = float(str(price_str).replace(",", "").strip())
+                diff = float(str(diff_str).replace(",", "").strip())
+                compare_type = str(data.get("compareToPreviousPrice", {}).get("name", ""))
+                if "FALLING" in compare_type.upper() or "DOWN" in compare_type.upper():
+                    diff = -abs(diff)
+                elif "RISING" in compare_type.upper() or "UP" in compare_type.upper():
+                    diff = abs(diff)
+                return val, diff, "Naver Finance"
+    except Exception:
+        pass
+
+    # 2차 시도: 네이버 금융 PC 시장지표 페이지 HTML 파싱
+    try:
+        url = "https://finance.naver.com/marketindex/"
         res = requests.get(url, headers=headers, timeout=5)
         res.encoding = "euc-kr"
         soup = BeautifulSoup(res.text, "html.parser")
-        today_el = soup.select_one("p.no_today em")
-        exday_el = soup.select_one("p.no_exday em")
-        if not today_el:
-            return None, None
-        val = float(today_el.get_text(strip=True).replace(",", ""))
-        diff = 0.0
-        if exday_el:
-            diff_text = exday_el.get_text(strip=True).replace(",", "")
-            diff = float(diff_text)
-            exday_p = soup.select_one("p.no_exday")
-            if exday_p and ("하락" in exday_p.get_text() or "down" in str(exday_p)):
-                diff = -abs(diff)
-        return val, diff
+        for tr in soup.select("table.tbl_exchange tbody tr"):
+            row_text = tr.get_text(" ", strip=True)
+            if "국고채 10년" in row_text or "10년" in row_text:
+                tds = tr.select("td")
+                if len(tds) >= 2:
+                    val = float(tds[0].get_text(strip=True).replace(",", ""))
+                    diff_text = tds[1].get_text(strip=True).replace(",", "")
+                    diff = float(diff_text)
+                    if "하락" in tds[1].get_text() or "down" in str(tds[1]):
+                        diff = -abs(diff)
+                    return val, diff, "Naver Finance"
     except Exception:
-        return None, None
+        pass
+
+    # 3차 시도: FRED(미국 연준) 공식 공개 CSV (해외 서버 차단 없음, 월간 기준)
+    try:
+        fred_url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01KRM156N"
+        res = requests.get(fred_url, headers=headers, timeout=7)
+        if res.status_code == 200:
+            lines = [line.strip() for line in res.text.strip().split("\n") if line.strip() and not line.endswith(".")]
+            if len(lines) >= 3:
+                last_date, last_val = lines[-1].split(",")
+                prev_date, prev_val = lines[-2].split(",")
+                val = float(last_val)
+                diff = val - float(prev_val)
+                return val, diff, f"FRED (월간 {last_date[:7]})"
+    except Exception:
+        pass
+
+    return None, None, "데이터 소스 확인 필요"
 
 # 1분(1m)마다 자동 갱신
 @st.fragment(run_every="1m")
@@ -107,7 +144,7 @@ def show_dashboard():
     kospi_val, kospi_diff, kospi_pct = fetch_price("^KS11")
     kosdaq_val, kosdaq_diff, kosdaq_pct = fetch_price("^KQ11")
     usdkrw_val, usdkrw_diff, usdkrw_pct = fetch_price("KRW=X")
-    kr10y_val, kr10y_diff = get_kr_10y_bond()
+    kr10y_val, kr10y_diff, kr10y_src = get_kr_10y_bond()
 
     kospi_for, kospi_inst = get_krx_investor("KOSPI")
     kosdaq_for, kosdaq_inst = get_krx_investor("KOSDAQ")
@@ -163,7 +200,7 @@ def show_dashboard():
                 st.metric("한국 10년물 국채금리 (%)", f"{kr10y_val:,.2f}%", f"{kr10y_diff:+.2f}%p")
             else:
                 st.metric("한국 10년물 국채금리 (%)", "데이터 없음")
-            st.caption("KR 10Y Treasury Yield  \nNaver Finance")
+            st.caption(f"KR 10Y Treasury Yield  \n{kr10y_src}")
 
     # [아랫단] 4개 박스: 나스닥, S&P500, 다우, 미국 10년물 국채금리
     r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4)
@@ -206,5 +243,6 @@ def show_dashboard():
     st.line_chart(sox_data)
 
 show_dashboard()
+
 
 
