@@ -2241,7 +2241,7 @@ def show_dashboard(mobile_view=False):
                     with st.container(border=True, height=BOT_BOX_HEIGHT, key="sub_card_box_fin"):
                         _render_financials_box()
 
-show_dashboard(is_mobile=is_mobile)
+show_dashboard(mobile_view=is_mobile)
 
 
 
