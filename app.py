@@ -3,8 +3,8 @@ import yfinance as yf
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-st.set_page_config(page_title="WY - Investment Dashboard", layout="wide")
-st.title("📈 WY - Investment Dashboard")
+st.set_page_config(page_title="Investment Dashboard by WY", layout="wide")
+st.title("📈 Investment Dashboard by WY")
 st.write("야후 파이낸스 데이터를 **1분마다 자동으로** 불러옵니다. (일부 시세는 15분 내외 지연될 수 있습니다.)")
 
 # 1분(1m)마다 이 안의 내용만 자동으로 새로고침됩니다.
