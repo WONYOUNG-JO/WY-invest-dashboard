@@ -2,9 +2,6 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import requests
-import re
-import html
-from bs4 import BeautifulSoup
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime
@@ -230,13 +227,6 @@ st.markdown(
         font-weight: 600;
         color: #1B365D;
     }
-    .rep-target {
-        font-size: 12px;
-        font-weight: 700;
-        color: #0F172A;
-        text-align: right !important;
-        padding-right: 8px !important;
-    }
     .rep-link {
         font-size: 12px;
         color: #1E293B !important;
@@ -376,102 +366,7 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 증권사명 정규화 (예: "IBK투자증권" -> "ibk", "하나증권" -> "하나")
-def normalize_broker(name):
-    s = str(name or "").strip().lower()
-    for suf in ["투자증권", "금융투자", "증권", "리서치", "투자"]:
-        s = s.replace(suf, "")
-    return s.strip()
-
-# FnGuide 컨센서스 조회: 증권사별 목표가 및 최고/최저 목표가 확보
-def fetch_fnguide_consensus(clean_code):
-    out = {"high": None, "low": None, "broker_targets": {}}
-    url = f"https://comp.fnguide.com/SVO2/ASP/SVD_Consensus.asp?pGB=1&gicode=A{clean_code}"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Referer": "https://comp.fnguide.com/",
-    }
-    try:
-        res = requests.get(url, headers=headers, timeout=5)
-        if res.status_code != 200:
-            return out
-        res.encoding = "utf-8"
-        soup = BeautifulSoup(res.text, "html.parser")
-        targets = []
-
-        # 테이블에서 증권사별 목표주가 추출
-        for tr in soup.select("table tr"):
-            tds = [td.get_text(" ", strip=True) for td in tr.select("td")]
-            if len(tds) >= 3:
-                # 증권사 이름이 포함된 행 탐색
-                broker_cell = None
-                price_val = None
-                for idx, txt in enumerate(tds[:3]):
-                    if any(k in txt for k in ["증권", "투자", "금융", "메리츠", "키움", "하나", "삼성", "미래", "한국", "NH", "KB", "신한", "유진", "대신", "교보", "현대", "흥국", "다올", "SK", "LS", "IBK", "DS", "iM", "BNK", "DB", "한화", "유안타", "상상인"]):
-                        broker_cell = txt
-                        break
-                if broker_cell:
-                    for txt in tds:
-                        m = re.fullmatch(r"([0-9]{1,3}(?:,[0-9]{3})+)", txt.strip())
-                        if m:
-                            val = float(m.group(1).replace(",", ""))
-                            if val >= 1000:
-                                price_val = val
-                                break
-                    if price_val:
-                        targets.append(price_val)
-                        norm = normalize_broker(broker_cell)
-                        if norm and norm not in out["broker_targets"]:
-                            out["broker_targets"][norm] = price_val
-
-        # 본문 텍스트에서 최고/최저 목표주가 직접 탐색
-        plain = soup.get_text(" ", strip=True)
-        m_hi = re.search(r"최고[^0-9]{0,15}([0-9,]{4,10})", plain)
-        m_lo = re.search(r"최저[^0-9]{0,15}([0-9,]{4,10})", plain)
-        if m_hi:
-            v = float(m_hi.group(1).replace(",", ""))
-            if v >= 1000:
-                out["high"] = v
-        if m_lo:
-            v = float(m_lo.group(1).replace(",", ""))
-            if v >= 1000:
-                out["low"] = v
-
-        if targets:
-            if out["high"] is None:
-                out["high"] = max(targets)
-            if out["low"] is None:
-                out["low"] = min(targets)
-    except Exception:
-        pass
-    return out
-
-# 개별 리포트 목표가 추출 (네이버 원문 폴백)
-def extract_report_target_price(rid):
-    if not rid:
-        return None
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Referer": "https://finance.naver.com/",
-    }
-    try:
-        p_url = f"https://finance.naver.com/research/company_read.naver?nid={rid}"
-        p_res = requests.get(p_url, headers=headers, timeout=2.5)
-        if p_res.status_code == 200:
-            html_text = p_res.content.decode("euc-kr", errors="ignore")
-            if "목표가" not in html_text:
-                html_text = p_res.content.decode("utf-8", errors="ignore")
-            plain = html.unescape(re.sub(r"<[^>]+>", " ", html_text))
-            m = re.search(r"목표가[^0-9]{0,25}([0-9,]{4,10})", plain)
-            if m:
-                val = float(m.group(1).replace(",", ""))
-                if val > 0:
-                    return val
-    except Exception:
-        pass
-    return None
-
-# 네이버 금융 + FnGuide: 시총·PER·PBR·배당률·목표가(평균/최고/최저)·개별 리포트 조회
+# 네이버 금융 모바일 API: 시총·PER·PBR·배당률·평균목표가·투자의견 + 개별 리포트 목록(링크 포함) 조회
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     out = {
@@ -480,18 +375,10 @@ def fetch_naver_stock_summary(clean_code):
         "pbr": None,
         "div_yield": None,
         "target_mean": None,
-        "target_high": None,
-        "target_low": None,
         "rec_text": None,
         "report_date": None,
         "reports": [],
     }
-
-    # FnGuide에서 최고/최저 및 증권사별 목표가 확보
-    fn_cons = fetch_fnguide_consensus(clean_code)
-    out["target_high"] = fn_cons.get("high")
-    out["target_low"] = fn_cons.get("low")
-    broker_map = fn_cons.get("broker_targets") or {}
 
     try:
         url = f"https://m.stock.naver.com/api/stock/{clean_code}/integration"
@@ -523,7 +410,7 @@ def fetch_naver_stock_summary(clean_code):
             # 모바일 integration API의 researches 리스트에서 개별 리포트 추출
             researches = data.get("researches") or []
             if isinstance(researches, list):
-                for r in researches[:5]:
+                for r in researches[:6]:
                     raw_date = str(
                         r.get("wdt") or r.get("writeDate") or r.get("wdate") or ""
                     ).strip()
@@ -538,23 +425,6 @@ def fetch_naver_stock_summary(clean_code):
                     title = str(r.get("tit") or r.get("title") or "-").strip()
                     rid = r.get("id") or r.get("nid")
 
-                    # 1) API 필드 → 2) FnGuide 증권사 매칭 → 3) 네이버 원문 폴백
-                    target_val = None
-                    raw_tp = r.get("goalPrice") or r.get("targetPrice") or r.get("priceTarget")
-                    if raw_tp:
-                        try:
-                            target_val = float(str(raw_tp).replace(",", ""))
-                        except Exception:
-                            target_val = None
-
-                    if target_val is None and broker != "-":
-                        norm_b = normalize_broker(broker)
-                        if norm_b in broker_map:
-                            target_val = broker_map[norm_b]
-
-                    if target_val is None and rid:
-                        target_val = extract_report_target_price(rid)
-
                     link_url = (
                         f"https://finance.naver.com/research/company_read.naver?nid={rid}"
                         if rid
@@ -566,7 +436,6 @@ def fetch_naver_stock_summary(clean_code):
                             "date": rdate,
                             "broker": broker,
                             "title": title,
-                            "target": target_val,
                             "url": link_url,
                         })
 
@@ -955,16 +824,19 @@ def show_dashboard():
 
         naver_sum = fetch_naver_stock_summary(clean_code) if is_kr_stock else {}
 
-        # 상단 지표용 최신 일봉 데이터 (1y)
-        daily_hist = tk.history(period="1y", interval="1d")
+        # 상단 지표 및 연도별 배당수익률 계산용 5년 일봉 데이터
+        daily_hist_5y = tk.history(period="5y", interval="1d")
+        daily_hist = daily_hist_5y.tail(252) if not daily_hist_5y.empty else daily_hist_5y
 
-        # 차트용 데이터 (이평선 120 계산을 위해 넉넉히 조회 후 선택 기간으로 자름)
+        # 차트용 데이터
         interval_map = {"일봉": ("1d", "일"), "주봉": ("1wk", "주"), "월봉": ("1mo", "월")}
         yf_interval, ma_unit = interval_map[chart_interval_label]
 
         if chart_interval_label == "일봉":
-            fetch_per = "1y" if chart_period == "6mo" else chart_period
-            chart_hist = daily_hist.copy() if fetch_per == "1y" else tk.history(period=fetch_per, interval="1d")
+            if chart_period in ("6mo", "1y", "2y", "5y"):
+                chart_hist = daily_hist_5y.copy()
+            else:
+                chart_hist = tk.history(period=chart_period, interval="1d")
             slice_bars = {"6mo": 126, "1y": 252, "2y": 504, "5y": 1260, "10y": 2520}[chart_period]
         elif chart_interval_label == "주봉":
             fetch_per = "5y" if chart_period in ("6mo", "1y", "2y") else "max"
@@ -983,8 +855,8 @@ def show_dashboard():
             day_vol = daily_hist["Volume"].iloc[-1]
 
             # 52주 최고 / 최저
-            w52_high = info.get("fiftyTwoWeekHigh") or daily_hist["High"].tail(252).max()
-            w52_low = info.get("fiftyTwoWeekLow") or daily_hist["Low"].tail(252).min()
+            w52_high = info.get("fiftyTwoWeekHigh") or daily_hist["High"].max()
+            w52_low = info.get("fiftyTwoWeekLow") or daily_hist["Low"].min()
             w52_high_str = f"{w52_high:,.0f}원" if is_kr_stock else f"${w52_high:,.2f}"
             w52_low_str = f"{w52_low:,.0f}원" if is_kr_stock else f"${w52_low:,.2f}"
 
@@ -1105,7 +977,6 @@ def show_dashboard():
                         unsafe_allow_html=True,
                     )
                     reports = naver_sum.get("reports") or []
-                    rep_targets = [r["target"] for r in reports if r.get("target")]
 
                     try:
                         apt = tk.analyst_price_targets or {}
@@ -1113,57 +984,57 @@ def show_dashboard():
                         apt = {}
 
                     target_mean = info.get("targetMeanPrice") or apt.get("mean") or naver_sum.get("target_mean")
-                    target_high = info.get("targetHighPrice") or apt.get("high") or naver_sum.get("target_high") or (max(rep_targets) if rep_targets else None)
-                    target_low = info.get("targetLowPrice") or apt.get("low") or naver_sum.get("target_low") or (min(rep_targets) if rep_targets else None)
+                    target_high = info.get("targetHighPrice") or apt.get("high")
+                    target_low = info.get("targetLowPrice") or apt.get("low")
                     analyst_cnt = info.get("numberOfAnalystOpinions")
                     rec_key = info.get("recommendationKey")
                     rec_str = str(rec_key).upper().replace("_", " ") if rec_key else (naver_sum.get("rec_text") or "-")
-                    report_date = naver_sum.get("report_date")
+                    report_date = naver_sum.get("report_date") or "-"
 
                     if target_mean:
                         upside = ((target_mean - last_close) / last_close) * 100
                         t_mean_str = f"{target_mean:,.0f}원" if is_kr_stock else f"${target_mean:,.2f}"
-                        t_high_str = f"{target_high:,.0f}원" if (target_high and is_kr_stock) else (f"${target_high:,.2f}" if target_high else "-")
-                        t_low_str = f"{target_low:,.0f}원" if (target_low and is_kr_stock) else (f"${target_low:,.2f}" if target_low else "-")
 
                         c_t1, c_t2, c_t3 = st.columns(3)
                         c_t1.metric("평균 목표가", t_mean_str, f"{upside:+.1f}%")
-                        c_t2.metric("최고", t_high_str)
-                        c_t3.metric("최저", t_low_str)
 
-                        if target_high and target_low and target_high > target_low:
-                            span = target_high - target_low
-                            cur_pos = max(0, min(100, ((last_close - target_low) / span) * 100))
-                            mean_pos = max(0, min(100, ((target_mean - target_low) / span) * 100))
-                            st.markdown(
-                                f"<div class='target-bar-bg'>"
-                                f"<div class='target-marker' style='left:{cur_pos}%; background:#0F172A;' title='현재가'></div>"
-                                f"<div class='target-marker' style='left:{mean_pos}%; background:#DC2626;' title='평균 목표가'></div>"
-                                f"</div>",
-                                unsafe_allow_html=True,
-                            )
-                        meta_parts = [f"컨센서스: **{rec_str}**"]
+                        # 최고/최저가 있으면 표시, 없으면 컨센서스/최근 리포트일로 깔끔하게 표시
+                        if target_high and target_low:
+                            t_high_str = f"{target_high:,.0f}원" if is_kr_stock else f"${target_high:,.2f}"
+                            t_low_str = f"{target_low:,.0f}원" if is_kr_stock else f"${target_low:,.2f}"
+                            c_t2.metric("최고 목표가", t_high_str)
+                            c_t3.metric("최저 목표가", t_low_str)
+                            if target_high > target_low:
+                                span = target_high - target_low
+                                cur_pos = max(0, min(100, ((last_close - target_low) / span) * 100))
+                                mean_pos = max(0, min(100, ((target_mean - target_low) / span) * 100))
+                                st.markdown(
+                                    f"<div class='target-bar-bg'>"
+                                    f"<div class='target-marker' style='left:{cur_pos}%; background:#0F172A;' title='현재가'></div>"
+                                    f"<div class='target-marker' style='left:{mean_pos}%; background:#DC2626;' title='평균 목표가'></div>"
+                                    f"</div>",
+                                    unsafe_allow_html=True,
+                                )
+                        else:
+                            c_t2.metric("투자의견", rec_str)
+                            c_t3.metric("최근 리포트", report_date)
+
                         if analyst_cnt:
-                            meta_parts.append(f"({analyst_cnt}건)")
-                        if report_date:
-                            meta_parts.append(f"· 최근: {report_date}")
-                        st.caption(" ".join(meta_parts))
+                            st.caption(f"컨센서스: **{rec_str}** ({analyst_cnt}건) · 최근: {report_date}")
                     else:
                         st.info("최근 3개월 기준 목표가 컨센서스 데이터가 없습니다.")
 
-                    # 개별 증권사 애널리스트 리포트 목록 테이블 (날짜 · 증권사 · 목표가 · 리포트 링크)
+                    # 개별 증권사 애널리스트 리포트 목록 테이블 (날짜 · 증권사 · 리포트 제목 클릭 링크)
                     if reports:
                         rep_rows = ""
-                        for rp in reports[:5]:
+                        for rp in reports[:6]:
                             full_title = rp.get("title", "-")
-                            title_short = full_title[:14] + "…" if len(full_title) > 14 else full_title
-                            tp_str = f"{rp['target']:,.0f}원" if rp.get("target") else "-"
+                            title_short = full_title[:20] + "…" if len(full_title) > 20 else full_title
                             url = rp.get("url", "#")
                             rep_rows += (
                                 f"<tr>"
                                 f"<td class='rep-date'>{rp['date']}</td>"
                                 f"<td class='rep-broker'>{rp['broker']}</td>"
-                                f"<td class='rep-target'>{tp_str}</td>"
                                 f"<td style='text-align:left; padding-left:8px;'>"
                                 f"<a class='rep-link' href='{url}' target='_blank' rel='noopener noreferrer' title='{full_title}'>{title_short}</a>"
                                 f"</td>"
@@ -1172,7 +1043,7 @@ def show_dashboard():
                         st.markdown(
                             "<div class='etf-table-wrap' style='margin-top:8px;'>"
                             "<table class='etf-table rep-table'>"
-                            "<thead><tr><th>날짜</th><th>증권사</th><th>목표가</th><th style='text-align:left; padding-left:8px;'>리포트 (클릭)</th></tr></thead>"
+                            "<thead><tr><th>날짜</th><th>증권사</th><th style='text-align:left; padding-left:8px;'>리포트 원문 (클릭)</th></tr></thead>"
                             f"<tbody>{rep_rows}</tbody>"
                             "</table></div>",
                             unsafe_allow_html=True,
@@ -1200,6 +1071,12 @@ def show_dashboard():
                             inc_df = tk.quarterly_financials
                             bs_df = tk.quarterly_balance_sheet
 
+                        # 실제 연도별/분기별 배당수익률 계산을 위한 배당금 내역
+                        try:
+                            divs = tk.dividends
+                        except Exception:
+                            divs = pd.Series(dtype=float)
+
                         if inc_df is not None and not inc_df.empty:
                             max_cols = min(4, len(inc_df.columns))
                             col_indices = list(reversed(range(max_cols)))
@@ -1208,8 +1085,9 @@ def show_dashboard():
                             else:
                                 headers = [f"{inc_df.columns[i].strftime('%y.%m')}" for i in col_indices]
 
-                            rev_cells = op_cells = opm_cells = ni_cells = npm_cells = debt_cells = res_cells = ""
+                            rev_cells = op_cells = opm_cells = ni_cells = npm_cells = debt_cells = res_cells = div_cells = ""
                             for i in col_indices:
+                                col_dt = inc_df.columns[i]
                                 rev = get_row_val_from_df(inc_df, ["Total Revenue", "Operating Revenue"], i)
                                 op = get_row_val_from_df(inc_df, ["Operating Income", "EBIT"], i)
                                 ni = get_row_val_from_df(inc_df, ["Net Income", "Net Income Common Stockholders"], i)
@@ -1238,8 +1116,24 @@ def show_dashboard():
                                 else:
                                     res_cells += "<td>-</td>"
 
+                                # 연도별/분기별 실제 배당수익률 계산 (해당 기간 배당금 합계 / 기간 말 종가)
+                                calc_div_str = "-"
+                                if divs is not None and not divs.empty and not daily_hist_5y.empty:
+                                    if fin_mode == "연간":
+                                        yr = col_dt.year
+                                        p_div = divs[divs.index.year == yr].sum()
+                                        p_prices = daily_hist_5y[daily_hist_5y.index.year == yr]["Close"]
+                                    else:
+                                        yr = col_dt.year
+                                        q_num = (col_dt.month - 1) // 3 + 1
+                                        p_div = divs[(divs.index.year == yr) & (((divs.index.month - 1) // 3 + 1) == q_num)].sum()
+                                        p_prices = daily_hist_5y[(daily_hist_5y.index.year == yr) & (((daily_hist_5y.index.month - 1) // 3 + 1) == q_num)]["Close"]
+                                    if p_div > 0 and not p_prices.empty and p_prices.iloc[-1] > 0:
+                                        calc_div_str = f"{(p_div / p_prices.iloc[-1]) * 100:.2f}%"
+                                div_cells += f"<td>{calc_div_str}</td>"
+
                             header_html = "".join([f"<th>{h}</th>" for h in headers])
-                            div_cells = "".join([f"<td>{div_str}</td>" for _ in col_indices])
+                            div_label = "배당수익률 (연간)" if fin_mode == "연간" else "배당수익률 (분기)"
 
                             fin_html = (
                                 "<div class='etf-table-wrap'>"
@@ -1253,7 +1147,7 @@ def show_dashboard():
                                 f"<tr><td class='col-name'>순이익률</td>{npm_cells}</tr>"
                                 f"<tr><td class='col-name'>부채비율</td>{debt_cells}</tr>"
                                 f"<tr><td class='col-name'>유보율</td>{res_cells}</tr>"
-                                f"<tr><td class='col-name'>배당수익률 (현재)</td>{div_cells}</tr>"
+                                f"<tr><td class='col-name'>{div_label}</td>{div_cells}</tr>"
                                 "</tbody></table></div>"
                             )
                             st.markdown(fin_html, unsafe_allow_html=True)
@@ -1263,6 +1157,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
