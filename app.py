@@ -77,6 +77,12 @@ st.markdown(
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
         transition: transform 0.15s ease, box-shadow 0.15s ease;
     }
+    div[class*="st-key-liq_box"] {
+        padding: 14px 16px !important;
+    }
+    div[class*="st-key-liq_box"] [data-testid="stVerticalBlock"] {
+        gap: 0.45rem !important;
+    }
     div[class*="st-key-liq_box"] [data-testid="stMetricValue"] {
         font-size: 21px !important;
     }
@@ -984,7 +990,7 @@ def show_dashboard():
                 hy_v, hy_d, hy_dt = last_two(liq["hy"])
                 nf_v, nf_d, nf_dt = last_two(liq["nfci"])
 
-                LIQ_BOX_H = 155
+                LIQ_BOX_H = 185
                 lc1, lc2, lc3, lc4, lc5 = st.columns(5)
                 with lc1:
                     with st.container(border=True, height=LIQ_BOX_H, key="liq_box1"):
@@ -1007,10 +1013,31 @@ def show_dashboard():
                         st.metric("금융환경지수 (NFCI)", f"{nf_v:+.2f}" if nf_v is not None else "데이터 없음", f"{nf_d:+.2f}" if nf_d is not None else None, delta_color="inverse")
                         st.caption(f"0 미만 시 유동성 완화  \n주간 ({nf_dt})")
 
+                st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+
                 # 유동성 차트 기간 필터링
                 yr_num = {"1년": 1, "3년": 3, "5년": 5}[liq_years]
                 cutoff_dt = pd.Timestamp.now() - pd.DateOffset(years=yr_num)
 
+                # 차트 헤더 행을 한 줄로 분리해 두 그래프의 상·하단 높이를 동일하게 정렬
+                hdr_l, hdr_r = st.columns(2, vertical_alignment="center")
+                with hdr_l:
+                    st.markdown(
+                        f"<div style='font-size:13.5px; font-weight:700; color:#1B365D; "
+                        f"line-height:1.4; padding:2px 0; margin:0;'>"
+                        f"연준 순유동성 ($T) vs S&amp;P 500 ({liq_years})</div>",
+                        unsafe_allow_html=True,
+                    )
+                with hdr_r:
+                    liq_chart_mode = st.radio(
+                        "우측 차트 선택",
+                        ["하이일드 스프레드 vs M2 YoY", "M1/M2 비율 vs 금융환경지수(NFCI)"],
+                        horizontal=True,
+                        label_visibility="collapsed",
+                        key="tab1_liq_chart_mode",
+                    )
+
+                LIQ_CHART_H = 300
                 ch_l, ch_r = st.columns(2)
 
                 # 좌측 차트: 연준 순유동성 vs S&P 500
@@ -1040,12 +1067,11 @@ def show_dashboard():
                             secondary_y=True,
                         )
                         fig_l.update_layout(
-                            title=dict(text=f"연준 순유동성 ($T) vs S&P 500 ({liq_years})", font=dict(size=13.5, color="#1B365D")),
-                            height=310,
+                            height=LIQ_CHART_H,
                             template="plotly_white",
                             hovermode="x unified",
                             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=11)),
-                            margin=dict(l=10, r=10, t=40, b=10),
+                            margin=dict(l=10, r=10, t=34, b=16),
                         )
                         fig_l.update_yaxes(title_text="$T", secondary_y=False, showgrid=True)
                         fig_l.update_yaxes(title_text="S&P 500", secondary_y=True, showgrid=False)
@@ -1055,13 +1081,6 @@ def show_dashboard():
 
                 # 우측 차트: 하이일드·M2 YoY / M1·M2·NFCI 선택 보기
                 with ch_r:
-                    liq_chart_mode = st.radio(
-                        "우측 차트 선택",
-                        ["하이일드 스프레드 vs M2 YoY", "M1/M2 비율 vs 금융환경지수(NFCI)"],
-                        horizontal=True,
-                        label_visibility="collapsed",
-                        key="tab1_liq_chart_mode",
-                    )
                     fig_r = make_subplots(specs=[[{"secondary_y": True}]])
                     has_data = False
                     if liq_chart_mode == "하이일드 스프레드 vs M2 YoY":
@@ -1102,11 +1121,11 @@ def show_dashboard():
 
                     if has_data:
                         fig_r.update_layout(
-                            height=272,
+                            height=LIQ_CHART_H,
                             template="plotly_white",
                             hovermode="x unified",
                             legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(size=11)),
-                            margin=dict(l=10, r=10, t=26, b=10),
+                            margin=dict(l=10, r=10, t=34, b=16),
                         )
                         st.plotly_chart(fig_r, use_container_width=True)
                     else:
@@ -1505,6 +1524,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
