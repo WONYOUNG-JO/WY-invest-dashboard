@@ -1,18 +1,20 @@
 import streamlit as st
 import yfinance as yf
 import requests
+from bs4 import BeautifulSoup
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
 
-# 박스 테두리를 두꺼운 네이비 색상으로 바꾸는 CSS (최신 Streamlit 버전 호환)
+# 박스 테두리를 두꺼운 네이비 색상으로 바꾸는 CSS (8개 박스 모두 적용)
 st.markdown(
     """
     <style>
     div[data-testid="stVerticalBlockBorderWrapper"],
     div[data-testid="stVerticalBlockBorderWrapper"] > div,
-    .st-key-box1, .st-key-box2, .st-key-box3, .st-key-box4 {
+    .st-key-box1, .st-key-box2, .st-key-box3, .st-key-box4,
+    .st-key-box5, .st-key-box6, .st-key-box7, .st-key-box8 {
         border: 2px solid #1B365D !important;
         border-radius: 10px !important;
     }
@@ -52,6 +54,31 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
+# 네이버 금융에서 한국 10년물 국채금리(%) 및 전일 대비(%p)를 가져오는 함수
+def get_kr_10y_bond():
+    url = "https://finance.naver.com/marketindex/interestDetail.naver?marketindexCd=IRR_GOVT10Y"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    try:
+        res = requests.get(url, headers=headers, timeout=5)
+        res.encoding = "euc-kr"
+        soup = BeautifulSoup(res.text, "html.parser")
+        today_el = soup.select_one("p.no_today em")
+        exday_el = soup.select_one("p.no_exday em")
+        if not today_el:
+            return None, None
+        val = float(today_el.get_text(strip=True).replace(",", ""))
+        diff = 0.0
+        if exday_el:
+            diff_text = exday_el.get_text(strip=True).replace(",", "")
+            diff = float(diff_text)
+            # 하락(ico.down 또는 blind 텍스트) 여부 확인
+            exday_p = soup.select_one("p.no_exday")
+            if exday_p and ("하락" in exday_p.get_text() or "down" in str(exday_p)):
+                diff = -abs(diff)
+        return val, diff
+    except Exception:
+        return None, None
+
 # 1분(1m)마다 자동 갱신
 @st.fragment(run_every="1m")
 def show_dashboard():
@@ -69,74 +96,30 @@ def show_dashboard():
         hist = ticker.history(period="5d")
         if len(hist) >= 2:
             last = hist["Close"].iloc[-1]
-            # 공식 전일 종가(previous_close)가 있으면 우선 사용
             prev = getattr(ticker.fast_info, "previous_close", None)
             if prev is None or prev == 0 or prev == last:
-                # 같은 값이면 그 이전 거래일 종가 사용
                 prev = hist["Close"].iloc[-2]
             diff = last - prev
             pct = (diff / prev) * 100
             return last, diff, pct
         return None, None, None
 
+    # 윗단(국내 & 환율) 데이터
     kospi_val, kospi_diff, kospi_pct = fetch_price("^KS11")
     kosdaq_val, kosdaq_diff, kosdaq_pct = fetch_price("^KQ11")
     usdkrw_val, usdkrw_diff, usdkrw_pct = fetch_price("KRW=X")
-    tnx_val, tnx_diff, tnx_pct = fetch_price("^TNX")
+    kr10y_val, kr10y_diff = get_kr_10y_bond()
 
     kospi_for, kospi_inst = get_krx_investor("KOSPI")
     kosdaq_for, kosdaq_inst = get_krx_investor("KOSDAQ")
 
-    # 4개의 박스(카드) 높이를 동일하게(height=195) 고정하여 여유 있게 배치
+    # 아랫단(미국) 데이터
+    nasdaq_val, nasdaq_diff, nasdaq_pct = fetch_price("^IXIC")
+    sp500_val, sp500_diff, sp500_pct = fetch_price("^GSPC")
+    dow_val, dow_diff, dow_pct = fetch_price("^DJI")
+    tnx_val, tnx_diff, tnx_pct = fetch_price("^TNX")
+
     BOX_HEIGHT = 195
-    c1, c2, c3, c4 = st.columns(4)
 
-    with c1:
-        with st.container(border=True, height=BOX_HEIGHT, key="box1"):
-            if kospi_val is not None:
-                st.metric("코스피 지수", f"{kospi_val:,.2f}", f"{kospi_pct:+.2f}%")
-            else:
-                st.metric("코스피 지수", "데이터 없음")
-            st.markdown(
-                f"<div style='font-size:14px; line-height:1.5;'>"
-                f"<b>외국인:</b> {kospi_for}<br>"
-                f"<b>기관:</b> {kospi_inst}</div>",
-                unsafe_allow_html=True,
-            )
-
-    with c2:
-        with st.container(border=True, height=BOX_HEIGHT, key="box2"):
-            if kosdaq_val is not None:
-                st.metric("코스닥 지수", f"{kosdaq_val:,.2f}", f"{kosdaq_pct:+.2f}%")
-            else:
-                st.metric("코스닥 지수", "데이터 없음")
-            st.markdown(
-                f"<div style='font-size:14px; line-height:1.5;'>"
-                f"<b>외국인:</b> {kosdaq_for}<br>"
-                f"<b>기관:</b> {kosdaq_inst}</div>",
-                unsafe_allow_html=True,
-            )
-
-    with c3:
-        with st.container(border=True, height=BOX_HEIGHT, key="box3"):
-            if usdkrw_val is not None:
-                st.metric("원/달러 환율", f"{usdkrw_val:,.2f}원", f"{usdkrw_pct:+.2f}%")
-            else:
-                st.metric("원/달러 환율", "데이터 없음")
-            st.caption("USD/KRW 기준  \nYahoo Finance")
-
-    with c4:
-        with st.container(border=True, height=BOX_HEIGHT, key="box4"):
-            if tnx_val is not None:
-                # 국채금리는 전일 대비 절대 변화폭(%p)으로 표기
-                st.metric("미국 10년물 국채금리 (%)", f"{tnx_val:,.2f}%", f"{tnx_diff:+.2f}%p")
-            else:
-                st.metric("미국 10년물 국채금리 (%)", "데이터 없음")
-            st.caption("US 10Y Treasury Yield  \nYahoo Finance")
-
-    st.divider()
-    st.subheader("최근 6개월 필라델피아 반도체 지수 추이")
-    sox_data = yf.Ticker("^SOX").history(period="6mo")["Close"]
-    st.line_chart(sox_data)
-
-show_dashboard()
+    # [윗단] 4개 박스: 코스피, 코스닥, 원/달러 환율, 한국 10년물 국채금리
+    r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(
