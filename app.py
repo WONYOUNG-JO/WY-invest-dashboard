@@ -54,9 +54,11 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 한국 10년물 국채금리(%) 및 전일/전월 대비(%p)를 가져오는 함수 (3단계 안전장치)
+# 한국 10년물 국채금리/대용 지표 가져오기 (네이버 -> FRED -> 야후 파이낸스 ETF 순)
 def get_kr_10y_bond():
-    headers = {"User-Agent": "Mozilla/5.0"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    }
 
     # 1차 시도: 네이버 금융 모바일 API
     try:
@@ -74,46 +76,42 @@ def get_kr_10y_bond():
                     diff = -abs(diff)
                 elif "RISING" in compare_type.upper() or "UP" in compare_type.upper():
                     diff = abs(diff)
-                return val, diff, "Naver Finance"
+                return "한국 10년물 국채금리 (%)", f"{val:,.2f}%", f"{diff:+.2f}%p", "Naver Finance"
     except Exception:
         pass
 
-    # 2차 시도: 네이버 금융 PC 시장지표 페이지 HTML 파싱
-    try:
-        url = "https://finance.naver.com/marketindex/"
-        res = requests.get(url, headers=headers, timeout=5)
-        res.encoding = "euc-kr"
-        soup = BeautifulSoup(res.text, "html.parser")
-        for tr in soup.select("table.tbl_exchange tbody tr"):
-            row_text = tr.get_text(" ", strip=True)
-            if "국고채 10년" in row_text or "10년" in row_text:
-                tds = tr.select("td")
-                if len(tds) >= 2:
-                    val = float(tds[0].get_text(strip=True).replace(",", ""))
-                    diff_text = tds[1].get_text(strip=True).replace(",", "")
-                    diff = float(diff_text)
-                    if "하락" in tds[1].get_text() or "down" in str(tds[1]):
-                        diff = -abs(diff)
-                    return val, diff, "Naver Finance"
-    except Exception:
-        pass
-
-    # 3차 시도: FRED(미국 연준) 공식 공개 CSV (해외 서버 차단 없음, 월간 기준)
+    # 2차 시도: FRED(미국 연준) 공식 공개 CSV (월간 기준)
     try:
         fred_url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01KRM156N"
         res = requests.get(fred_url, headers=headers, timeout=7)
-        if res.status_code == 200:
-            lines = [line.strip() for line in res.text.strip().split("\n") if line.strip() and not line.endswith(".")]
-            if len(lines) >= 3:
+        if res.status_code == 200 and "," in res.text:
+            lines = [
+                line.strip()
+                for line in res.text.strip().split("\n")
+                if line.strip() and "," in line and not line.endswith(".") and "DATE" not in line.upper() and "OBSERVATION_DATE" not in line.upper()
+            ]
+            if len(lines) >= 2:
                 last_date, last_val = lines[-1].split(",")
                 prev_date, prev_val = lines[-2].split(",")
                 val = float(last_val)
                 diff = val - float(prev_val)
-                return val, diff, f"FRED (월간 {last_date[:7]})"
+                return "한국 10년물 국채금리 (%)", f"{val:,.2f}%", f"{diff:+.2f}%p", f"FRED ({last_date[:7]})"
     except Exception:
         pass
 
-    return None, None, "데이터 소스 확인 필요"
+    # 3차 시도(최종 안전장치): Yahoo Finance KODEX 국고채10년액티브 (415980.KS)
+    try:
+        ticker = yf.Ticker("415980.KS")
+        hist = ticker.history(period="5d")
+        if len(hist) >= 2:
+            last = hist["Close"].iloc[-1]
+            prev = hist["Close"].iloc[-2]
+            pct = ((last - prev) / prev) * 100
+            return "KODEX 국고채10년액티브", f"{last:,.0f}원", f"{pct:+.2f}%", "금리 API 차단 대체 (Yahoo Finance)"
+    except Exception:
+        pass
+
+    return "한국 10년물 국채금리 (%)", "데이터 없음", None, "모든 소스 연결 실패"
 
 # 1분(1m)마다 자동 갱신
 @st.fragment(run_every="1m")
@@ -144,7 +142,7 @@ def show_dashboard():
     kospi_val, kospi_diff, kospi_pct = fetch_price("^KS11")
     kosdaq_val, kosdaq_diff, kosdaq_pct = fetch_price("^KQ11")
     usdkrw_val, usdkrw_diff, usdkrw_pct = fetch_price("KRW=X")
-    kr10y_val, kr10y_diff, kr10y_src = get_kr_10y_bond()
+    kr10y_title, kr10y_val_str, kr10y_delta_str, kr10y_src = get_kr_10y_bond()
 
     kospi_for, kospi_inst = get_krx_investor("KOSPI")
     kosdaq_for, kosdaq_inst = get_krx_investor("KOSDAQ")
@@ -157,7 +155,7 @@ def show_dashboard():
 
     BOX_HEIGHT = 195
 
-    # [윗단] 4개 박스: 코스피, 코스닥, 원/달러 환율, 한국 10년물 국채금리
+    # [윗단] 4개 박스: 코스피, 코스닥, 원/달러 환율, 한국 10년물 국채(금리 또는 ETF)
     r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(4)
 
     with r1_c1:
@@ -196,11 +194,11 @@ def show_dashboard():
 
     with r1_c4:
         with st.container(border=True, height=BOX_HEIGHT, key="box4"):
-            if kr10y_val is not None:
-                st.metric("한국 10년물 국채금리 (%)", f"{kr10y_val:,.2f}%", f"{kr10y_diff:+.2f}%p")
+            if kr10y_delta_str is not None:
+                st.metric(kr10y_title, kr10y_val_str, kr10y_delta_str)
             else:
-                st.metric("한국 10년물 국채금리 (%)", "데이터 없음")
-            st.caption(f"KR 10Y Treasury Yield  \n{kr10y_src}")
+                st.metric(kr10y_title, kr10y_val_str)
+            st.caption(f"KR 10Y Treasury  \n{kr10y_src}")
 
     # [아랫단] 4개 박스: 나스닥, S&P500, 다우, 미국 10년물 국채금리
     r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4)
@@ -243,6 +241,7 @@ def show_dashboard():
     st.line_chart(sox_data)
 
 show_dashboard()
+
 
 
 
