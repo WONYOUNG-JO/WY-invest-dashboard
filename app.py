@@ -61,20 +61,21 @@ def show_dashboard():
         if st.button("🔄 지금 새로고침"):
             st.rerun(scope="fragment")
 
-    # 지수/환율/금리 데이터 가져오기
+    # 지수/환율/금리 데이터 가져오기 (최근 종가, 전일 대비 변화폭, 변화율 반환)
     def fetch_price(symbol):
         data = yf.Ticker(symbol).history(period="5d")
         if len(data) >= 2:
             last = data["Close"].iloc[-1]
             prev = data["Close"].iloc[-2]
-            pct = ((last - prev) / prev) * 100
-            return last, pct
-        return None, None
+            diff = last - prev
+            pct = (diff / prev) * 100
+            return last, diff, pct
+        return None, None, None
 
-    kospi_val, kospi_pct = fetch_price("^KS11")
-    kosdaq_val, kosdaq_pct = fetch_price("^KQ11")
-    usdkrw_val, usdkrw_pct = fetch_price("KRW=X")
-    tnx_val, tnx_pct = fetch_price("^TNX")
+    kospi_val, kospi_diff, kospi_pct = fetch_price("^KS11")
+    kosdaq_val, kosdaq_diff, kosdaq_pct = fetch_price("^KQ11")
+    usdkrw_val, usdkrw_diff, usdkrw_pct = fetch_price("KRW=X")
+    tnx_val, tnx_diff, tnx_pct = fetch_price("^TNX")
 
     kospi_for, kospi_inst = get_krx_investor("KOSPI")
     kosdaq_for, kosdaq_inst = get_krx_investor("KOSDAQ")
@@ -120,7 +121,8 @@ def show_dashboard():
     with c4:
         with st.container(border=True, height=BOX_HEIGHT):
             if tnx_val is not None:
-                st.metric("미국 10년물 국채금리 (%)", f"{tnx_val:,.2f}%", f"{tnx_pct:+.2f}%")
+                # 국채금리는 전일 대비 절대 변화폭(%p)으로 표기
+                st.metric("미국 10년물 국채금리 (%)", f"{tnx_val:,.2f}%", f"{tnx_diff:+.2f}%p")
             else:
                 st.metric("미국 10년물 국채금리 (%)", "데이터 없음")
             st.caption("US 10Y Treasury Yield  \nYahoo Finance")
@@ -131,6 +133,7 @@ def show_dashboard():
     st.line_chart(sox_data)
 
 show_dashboard()
+
 
 
 
