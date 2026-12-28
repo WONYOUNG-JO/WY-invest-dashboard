@@ -3,6 +3,7 @@ import yfinance as yf
 import pandas as pd
 import requests
 import re
+import html
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from datetime import datetime
@@ -374,11 +375,14 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 개별 리포트 목표가 추출 (1차: 모바일 상세 JSON API, 2차: PC 원문 페이지 태그 제거 후 추출)
+# 개별 리포트 목표가 추출 (HTML 엔티티 해제 + 유연한 정규식 적용)
 def extract_report_target_price(rid):
     if not rid:
         return None
-    headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://finance.naver.com/",
+    }
 
     # 1차: 모바일 리포트 상세 API
     try:
@@ -394,19 +398,16 @@ def extract_report_target_price(rid):
     except Exception:
         pass
 
-    # 2차: PC 원문 페이지 HTML 태그 제거 후 '목표가' 뒤 숫자 추출
+    # 2차: PC 원문 페이지에서 HTML 태그·특수문자 제거 후 '목표가' 뒤 숫자 추출
     try:
         p_url = f"https://finance.naver.com/research/company_read.naver?nid={rid}"
         p_res = requests.get(p_url, headers=headers, timeout=3)
         if p_res.status_code == 200:
-            try:
-                html_text = p_res.content.decode("euc-kr", errors="ignore")
-            except Exception:
-                html_text = p_res.text
+            html_text = p_res.content.decode("euc-kr", errors="ignore")
             if "목표가" not in html_text:
                 html_text = p_res.content.decode("utf-8", errors="ignore")
-            plain = re.sub(r"<[^>]+>", " ", html_text)
-            m = re.search(r"목표가\s*[:：]?\s*([0-9,]{4,10})", plain)
+            plain = html.unescape(re.sub(r"<[^>]+>", " ", html_text))
+            m = re.search(r"목표가[^0-9]{0,25}([0-9,]{4,10})", plain)
             if m:
                 val = float(m.group(1).replace(",", ""))
                 if val > 0:
@@ -460,7 +461,7 @@ def fetch_naver_stock_summary(clean_code):
             # 모바일 integration API의 researches 리스트에서 개별 리포트 추출
             researches = data.get("researches") or []
             if isinstance(researches, list):
-                for r in researches[:6]:
+                for r in researches[:5]:
                     raw_date = str(
                         r.get("wdt") or r.get("writeDate") or r.get("wdate") or ""
                     ).strip()
@@ -475,7 +476,6 @@ def fetch_naver_stock_summary(clean_code):
                     title = str(r.get("tit") or r.get("title") or "-").strip()
                     rid = r.get("id") or r.get("nid")
 
-                    # 개별 목표가 확인
                     target_val = None
                     raw_tp = r.get("goalPrice") or r.get("targetPrice") or r.get("priceTarget")
                     if raw_tp:
@@ -487,7 +487,6 @@ def fetch_naver_stock_summary(clean_code):
                     if target_val is None and rid:
                         target_val = extract_report_target_price(rid)
 
-                    # 리포트 원문 링크 생성
                     link_url = (
                         f"https://finance.naver.com/research/company_read.naver?nid={rid}"
                         if rid
@@ -667,7 +666,7 @@ def build_etf_html_table(item_list):
         )
         rows_html.append(row)
 
-    html = (
+    html_out = (
         "<div class='etf-table-wrap'>"
         "<table class='etf-table'>"
         "<thead><tr>"
@@ -684,7 +683,7 @@ def build_etf_html_table(item_list):
         f"<tbody>{''.join(rows_html)}</tbody>"
         "</table></div>"
     )
-    return html
+    return html_out
 
 def fmt_large_num(val, is_kr=True):
     if val is None or pd.isna(val):
@@ -849,8 +848,8 @@ def show_dashboard():
 
     # ==================== [시트 3] 관심종목 (개인투자) ====================
     with tab3:
-        # 1) 상단 컴팩트 컨트롤 바
-        ctrl_l, ctrl_r = st.columns([3.8, 0.8])
+        # 1) 상단 컴팩트 컨트롤 바 (종목 선택 + 일/주/월봉 선택 + 기간 선택)
+        ctrl_l, ctrl_m, ctrl_r = st.columns([3.4, 0.75, 0.75])
         with ctrl_l:
             selected_name = st.radio(
                 "종목 선택",
@@ -859,10 +858,18 @@ def show_dashboard():
                 label_visibility="collapsed",
                 key="tab3_stock_radio",
             )
+        with ctrl_m:
+            chart_interval_label = st.selectbox(
+                "봉 단위",
+                ["일봉", "주봉", "월봉"],
+                index=0,
+                label_visibility="collapsed",
+                key="tab3_chart_interval",
+            )
         with ctrl_r:
             chart_period = st.selectbox(
                 "기간",
-                ["6mo", "1y", "2y"],
+                ["6mo", "1y", "2y", "5y", "10y"],
                 index=1,
                 label_visibility="collapsed",
                 key="tab3_chart_period",
@@ -880,20 +887,36 @@ def show_dashboard():
 
         naver_sum = fetch_naver_stock_summary(clean_code) if is_kr_stock else {}
 
-        fetch_per = "1y" if chart_period == "6mo" else chart_period
-        hist = tk.history(period=fetch_per)
+        # 상단 지표용 최신 일봉 데이터 (1y)
+        daily_hist = tk.history(period="1y", interval="1d")
 
-        if hist.empty or len(hist) < 2:
+        # 차트용 데이터 (이평선 120 계산을 위해 넉넉히 조회 후 선택 기간으로 자름)
+        interval_map = {"일봉": ("1d", "일"), "주봉": ("1wk", "주"), "월봉": ("1mo", "월")}
+        yf_interval, ma_unit = interval_map[chart_interval_label]
+
+        if chart_interval_label == "일봉":
+            fetch_per = "1y" if chart_period == "6mo" else chart_period
+            chart_hist = daily_hist.copy() if fetch_per == "1y" else tk.history(period=fetch_per, interval="1d")
+            slice_bars = {"6mo": 126, "1y": 252, "2y": 504, "5y": 1260, "10y": 2520}[chart_period]
+        elif chart_interval_label == "주봉":
+            fetch_per = "5y" if chart_period in ("6mo", "1y", "2y") else "max"
+            chart_hist = tk.history(period=fetch_per, interval="1wk")
+            slice_bars = {"6mo": 26, "1y": 52, "2y": 104, "5y": 260, "10y": 520}[chart_period]
+        else:  # 월봉
+            chart_hist = tk.history(period="max", interval="1mo")
+            slice_bars = {"6mo": 12, "1y": 24, "2y": 36, "5y": 60, "10y": 120}[chart_period]
+
+        if daily_hist.empty or len(daily_hist) < 2 or chart_hist.empty:
             st.warning(f"{selected_name} ({ticker_sym}) 데이터를 불러오지 못했습니다.")
         else:
-            last_close = hist["Close"].iloc[-1]
-            prev_close = hist["Close"].iloc[-2]
+            last_close = daily_hist["Close"].iloc[-1]
+            prev_close = daily_hist["Close"].iloc[-2]
             day_pct = ((last_close - prev_close) / prev_close) * 100
-            day_vol = hist["Volume"].iloc[-1]
+            day_vol = daily_hist["Volume"].iloc[-1]
 
             # 52주 최고 / 최저
-            w52_high = info.get("fiftyTwoWeekHigh") or hist["High"].tail(252).max()
-            w52_low = info.get("fiftyTwoWeekLow") or hist["Low"].tail(252).min()
+            w52_high = info.get("fiftyTwoWeekHigh") or daily_hist["High"].tail(252).max()
+            w52_low = info.get("fiftyTwoWeekLow") or daily_hist["Low"].tail(252).min()
             w52_high_str = f"{w52_high:,.0f}원" if is_kr_stock else f"${w52_high:,.2f}"
             w52_low_str = f"{w52_low:,.0f}원" if is_kr_stock else f"${w52_low:,.2f}"
 
@@ -936,19 +959,19 @@ def show_dashboard():
                 with st.container(border=True, height=92, key="stk_metric6"):
                     st.metric("거래량 (52주 고/저)", f"{day_vol:,.0f}주", f"고 {w52_high_str} / 저 {w52_low_str}", delta_color="off")
 
-            # 3) 인터랙티브 캔들 차트 (5·10·20·40·60·120일선 고정) + 거래량
+            # 3) 인터랙티브 캔들 차트 (일/주/월봉 + 5·10·20·40·60·120 이평선 고정) + 거래량
             ma_config = [
-                (5, "#EF4444", "5일"),
-                (10, "#F97316", "10일"),
-                (20, "#EAB308", "20일"),
-                (40, "#22C55E", "40일"),
-                (60, "#3B82F6", "60일"),
-                (120, "#8B5CF6", "120일"),
+                (5, "#EF4444", f"5{ma_unit}"),
+                (10, "#F97316", f"10{ma_unit}"),
+                (20, "#EAB308", f"20{ma_unit}"),
+                (40, "#22C55E", f"40{ma_unit}"),
+                (60, "#3B82F6", f"60{ma_unit}"),
+                (120, "#8B5CF6", f"120{ma_unit}"),
             ]
             for window, _, col_name in ma_config:
-                hist[col_name] = hist["Close"].rolling(window=window).mean()
+                chart_hist[col_name] = chart_hist["Close"].rolling(window=window).mean()
 
-            plot_df = hist.tail(126) if chart_period == "6mo" else hist
+            plot_df = chart_hist.tail(slice_bars)
 
             fig = make_subplots(
                 rows=2,
@@ -989,7 +1012,10 @@ def show_dashboard():
                 row=2, col=1,
             )
             fig.update_layout(
-                title=dict(text=f"{selected_name} ({clean_code}) 일봉 · 이평선(5·10·20·40·60·120일)", font=dict(size=14, color="#1B365D")),
+                title=dict(
+                    text=f"{selected_name} ({clean_code}) {chart_interval_label} · 이평선(5·10·20·40·60·120{ma_unit})",
+                    font=dict(size=14, color="#1B365D"),
+                ),
                 height=420,
                 template="plotly_white",
                 xaxis_rangeslider_visible=False,
@@ -999,11 +1025,12 @@ def show_dashboard():
             )
             st.plotly_chart(fig, use_container_width=True)
 
-            # 4) 하단 2단 구성: 좌측 [애널리스트 목표가격 & 리포트] / 우측 [주요 재무제표]
+            # 4) 하단 2단 구성: 두 박스의 높이를 445px로 동일하게 맞춤
+            BOT_BOX_HEIGHT = 445
             bot_left, bot_right = st.columns([1.08, 1.42])
 
             with bot_left:
-                with st.container(border=True, key="sub_card_box_cons"):
+                with st.container(border=True, height=BOT_BOX_HEIGHT, key="sub_card_box_cons"):
                     st.markdown(
                         "<div class='sub-card-title'>🎯 애널리스트 목표가격 & 리포트 "
                         "<span class='sub-card-note'>(최근 3개월 기준)</span></div>",
@@ -1059,7 +1086,7 @@ def show_dashboard():
                     # 개별 증권사 애널리스트 리포트 목록 테이블 (날짜 · 증권사 · 목표가 · 리포트 링크)
                     if reports:
                         rep_rows = ""
-                        for rp in reports[:6]:
+                        for rp in reports[:5]:
                             full_title = rp.get("title", "-")
                             title_short = full_title[:14] + "…" if len(full_title) > 14 else full_title
                             tp_str = f"{rp['target']:,.0f}원" if rp.get("target") else "-"
@@ -1084,7 +1111,7 @@ def show_dashboard():
                         )
 
             with bot_right:
-                with st.container(border=True, key="sub_card_box_fin"):
+                with st.container(border=True, height=BOT_BOX_HEIGHT, key="sub_card_box_fin"):
                     fin_h1, fin_h2 = st.columns([2, 1])
                     with fin_h1:
                         st.markdown("<div class='sub-card-title' style='margin-bottom:0;'>📑 주요 재무제표</div>", unsafe_allow_html=True)
@@ -1168,6 +1195,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
