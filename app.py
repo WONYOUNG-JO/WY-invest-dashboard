@@ -54,33 +54,14 @@ def get_krx_investor(market_code="KOSPI"):
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
 
-# 한국 10년물 국채금리/대용 지표 가져오기 (네이버 -> FRED -> 야후 파이낸스 ETF 순)
+# 한국 10년물 국채금리/대용 지표 가져오기 (실패 시 원인도 함께 반환)
 def get_kr_10y_bond():
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
+    errors = []
 
-    # 1차 시도: 네이버 금융 모바일 API
-    try:
-        api_url = "https://m.stock.naver.com/api/marketindex/bond/IRR_GOVT10Y"
-        res = requests.get(api_url, headers=headers, timeout=5)
-        if res.status_code == 200:
-            data = res.json()
-            price_str = data.get("closePrice") or data.get("price") or data.get("nowVal")
-            diff_str = data.get("fluctuations") or data.get("changeVal") or "0"
-            if price_str is not None:
-                val = float(str(price_str).replace(",", "").strip())
-                diff = float(str(diff_str).replace(",", "").strip())
-                compare_type = str(data.get("compareToPreviousPrice", {}).get("name", ""))
-                if "FALLING" in compare_type.upper() or "DOWN" in compare_type.upper():
-                    diff = -abs(diff)
-                elif "RISING" in compare_type.upper() or "UP" in compare_type.upper():
-                    diff = abs(diff)
-                return "한국 10년물 국채금리 (%)", f"{val:,.2f}%", f"{diff:+.2f}%p", "Naver Finance"
-    except Exception:
-        pass
-
-    # 2차 시도: FRED(미국 연준) 공식 공개 CSV (월간 기준)
+    # 1차 시도: FRED(미국 연준) 공식 공개 CSV (월간 기준, 해외 서버에서 가장 잘 열림)
     try:
         fred_url = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01KRM156N"
         res = requests.get(fred_url, headers=headers, timeout=7)
@@ -88,30 +69,42 @@ def get_kr_10y_bond():
             lines = [
                 line.strip()
                 for line in res.text.strip().split("\n")
-                if line.strip() and "," in line and not line.endswith(".") and "DATE" not in line.upper() and "OBSERVATION_DATE" not in line.upper()
+                if line.strip() and "," in line and not line.endswith(".")
             ]
-            if len(lines) >= 2:
-                last_date, last_val = lines[-1].split(",")
-                prev_date, prev_val = lines[-2].split(",")
+            # 헤더 제외
+            data_lines = [l for l in lines if l[0].isdigit()]
+            if len(data_lines) >= 2:
+                last_date, last_val = data_lines[-1].split(",")
+                prev_date, prev_val = data_lines[-2].split(",")
                 val = float(last_val)
                 diff = val - float(prev_val)
                 return "한국 10년물 국채금리 (%)", f"{val:,.2f}%", f"{diff:+.2f}%p", f"FRED ({last_date[:7]})"
-    except Exception:
-        pass
+            else:
+                errors.append(f"FRED 데이터부족({len(data_lines)})")
+        else:
+            errors.append(f"FRED HTTP {res.status_code}")
+    except Exception as e:
+        errors.append(f"FRED 에러: {str(e)[:20]}")
 
-    # 3차 시도(최종 안전장치): Yahoo Finance KODEX 국고채10년액티브 (415980.KS)
-    try:
-        ticker = yf.Ticker("415980.KS")
-        hist = ticker.history(period="5d")
-        if len(hist) >= 2:
-            last = hist["Close"].iloc[-1]
-            prev = hist["Close"].iloc[-2]
-            pct = ((last - prev) / prev) * 100
-            return "KODEX 국고채10년액티브", f"{last:,.0f}원", f"{pct:+.2f}%", "금리 API 차단 대체 (Yahoo Finance)"
-    except Exception:
-        pass
+    # 2차 시도: Yahoo Finance 국고채 10년 대표 ETF (148070.KS, 152380.KS)
+    for etf_code, etf_name in [
+        ("148070.KS", "국고채10년 ETF (148070)"),
+        ("152380.KS", "국고채선물10년 ETF (152380)"),
+    ]:
+        try:
+            ticker = yf.Ticker(etf_code)
+            hist = ticker.history(period="5d")
+            if len(hist) >= 2:
+                last = hist["Close"].iloc[-1]
+                prev = hist["Close"].iloc[-2]
+                pct = ((last - prev) / prev) * 100
+                return etf_name, f"{last:,.0f}원", f"{pct:+.2f}%", "금리 대신 ETF (Yahoo Finance)"
+        except Exception as e:
+            errors.append(f"{etf_code}:{str(e)[:15]}")
 
-    return "한국 10년물 국채금리 (%)", "데이터 없음", None, "모든 소스 연결 실패"
+    # 모두 실패 시 원인 표시
+    err_summary = " / ".join(errors)[:45]
+    return "한국 10년물 국채금리 (%)", "데이터 없음", None, f"원인: {err_summary}"
 
 # 1분(1m)마다 자동 갱신
 @st.fragment(run_every="1m")
@@ -241,6 +234,7 @@ def show_dashboard():
     st.line_chart(sox_data)
 
 show_dashboard()
+
 
 
 
