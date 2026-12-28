@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
 
-# 시안 C + 커스텀 ETF 테이블 디자인 강화 CSS
+# 시안 C + 커스텀 ETF 테이블 & 코멘트 박스 디자인 CSS
 st.markdown(
     """
     <style>
@@ -47,6 +47,26 @@ st.markdown(
     .pill-kr { background-color: #1B365D; color: #FFFFFF; }
     .pill-us { background-color: #0F766E; color: #FFFFFF; }
     .pill-alt { background-color: #B45309; color: #FFFFFF; }
+
+    /* WY 코멘트 메모 박스 */
+    .wy-comment-box {
+        background-color: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-left: 4px solid #1B365D;
+        border-radius: 10px;
+        padding: 14px 18px;
+        margin: 10px 0 16px 0;
+        color: #334155;
+        font-size: 14px;
+        line-height: 1.65;
+    }
+    .wy-comment-title {
+        font-weight: 700;
+        color: #1B365D;
+        font-size: 13px;
+        margin-bottom: 4px;
+        letter-spacing: -0.1px;
+    }
 
     /* 강화된 커스텀 ETF 테이블 스타일 */
     .etf-table-wrap {
@@ -102,9 +122,11 @@ st.markdown(
         color: #0F172A;
     }
     table.etf-table tbody td.col-code {
-        font-family: monospace;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
         font-size: 13px;
-        color: #64748B;
+        font-weight: 500;
+        color: #475569;
+        letter-spacing: 0.2px;
     }
     table.etf-table tbody td.col-price {
         text-align: right;
@@ -142,24 +164,31 @@ st.markdown(
 
 # ==================== 관심 ETF list (퇴직연금 포트폴리오) ====================
 # 형식: (종목명, 종목코드, WY_비중%)
-# WY_비중%에 숫자를 넣으면 색상이 표시됩니다. (None = 미보유/공란)
-# 기준: 10이상(녹색), 5이상(노랑), 5미만(주황)
+# 기준: 10이상(녹색), 5이상(노랑), 5미만(주황), None(미보유/공란)
 WATCHLIST_ETFS = [
-    ("TIGER 미국달러단기채권액티브", "329750.KS", None),
-    ("ACE 미국30년국채액티브", "453850.KS", None),
-    ("PLUS 자사주매입고배당주", "0098N0.KS", None),
-    ("TIGER 지주회사", "307520.KS", None),
-    ("TIGER 기술이전바이오액티브", "0015B0.KS", None),
-    ("KODEX 삼성그룹", "102780.KS", None),
-    ("PLUS AI반도체소부장액티브", "445290.KS", None),
-    ("TIGER 반도체TOP10", "396500.KS", None),
-    ("TIGER 코리아휴머노이드로봇산업", "499960.KS", None),
-    ("TIGER 미국테크TOP10 INDXX", "381170.KS", None),
-    ("KODEX 미국우주항공", "446720.KS", None),
-    ("TIGER 미국S&P500배당귀족", "429000.KS", None),
-    ("ACE KRX금현물", "411060.KS", None),
-    ("PLUS 고배당주채권혼합", "251600.KS", None),
+    ("TIGER 미국달러단기채권액티브", "329750.KS", 15),
+    ("ACE 미국30년국채액티브", "453850.KS", 15),
+    ("PLUS 자사주매입고배당주", "0098N0.KS", 3),
+    ("TIGER 지주회사", "307520.KS", 3),
+    ("TIGER 기술이전바이오액티브", "0015B0.KS", 1),
+    ("KODEX 삼성그룹", "102780.KS", 1),
+    ("PLUS AI반도체소부장액티브", "445290.KS", 1),
+    ("TIGER 반도체TOP10", "396500.KS", 1),
+    ("TIGER 코리아휴머노이드로봇산업", "0041A0.KS", 1),
+    ("TIGER 미국테크TOP10 INDXX", "381170.KS", 1),
+    ("KODEX 미국우주항공", "446720.KS", 1),
+    ("TIGER 미국S&P500배당귀족", "429000.KS", 1),
+    ("ACE KRX금현물", "411060.KS", 1),
+    ("PLUS 고배당주채권혼합", "251600.KS", 1),
 ]
+
+# WY 코멘트 (이곳의 문구를 자유롭게 수정하실 수 있습니다)
+WY_COMMENT = (
+    "현재는 단기채권과 장기채권, 현금 위주로 퇴직연금을 구성하고 있고, "
+    "상법개정으로 인한 수혜주의 ETF (자사주매입고배당주와 지주회사 ETF)만 아주 약간 높은 금액을 구성하고 있으며, "
+    "반도체, 로봇을 포함한 기술 중심의 ETF는 최소 금액의 비중 (거의 없음) 만 높고 지켜보고 있습니다. "
+    "2027년 초 시장의 조정으로 인해 채권 금리가 조정되고 유동성이 늘어나는 추세를 보고 다시 기술 중심의 ETF를 매수할 예정입니다."
+)
 
 # 제목: Investment Dashboard (작은 글씨로 created by WY)
 st.markdown(
@@ -191,6 +220,24 @@ def get_krx_investor(market_code="KOSPI"):
         return colorize_supply(foreign), colorize_supply(inst)
     except Exception:
         return colorize_supply("로딩 실패"), colorize_supply("로딩 실패")
+
+# 네이버 금융 모바일 API에서 개별 종목/ETF 현재가·등락률 폴백 조회 (yfinance 조회 불가 시 사용)
+def fetch_naver_etf_fallback(clean_code):
+    url = f"https://m.stock.naver.com/api/stock/{clean_code}/basic"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    try:
+        res = requests.get(url, headers=headers, timeout=5)
+        if res.status_code == 200:
+            data = res.json()
+            price_str = data.get("closePrice")
+            ratio_str = data.get("fluctuationsRatio")
+            if price_str:
+                price_val = float(str(price_str).replace(",", ""))
+                ratio_val = float(str(ratio_str).replace(",", "")) if ratio_str is not None else None
+                return f"{price_val:,.0f}원", ratio_val
+    except Exception:
+        pass
+    return None, None
 
 # 한국 10년물 국채금리/대용 지표 가져오기
 def get_kr_10y_bond():
@@ -265,12 +312,11 @@ def build_etf_html_table(etf_list):
     rows_html = []
     for name, symbol, weight in etf_list:
         clean_code = symbol.replace(".KS", "").replace(".KQ", "")
+        price_str = "조회 불가"
+        r1d = r1w = r1m = r6m = r1y = None
         try:
             hist = yf.Ticker(symbol).history(period="14mo")["Close"].dropna()
-            if len(hist) < 2:
-                price_str = "조회 불가"
-                r1d = r1w = r1m = r6m = r1y = None
-            else:
+            if len(hist) >= 2:
                 last = hist.iloc[-1]
                 price_str = f"{last:,.0f}원"
 
@@ -285,9 +331,16 @@ def build_etf_html_table(etf_list):
                 r1m = calc_ret(21)
                 r6m = calc_ret(126)
                 r1y = calc_ret(252)
+            else:
+                fb_price, fb_r1d = fetch_naver_etf_fallback(clean_code)
+                if fb_price:
+                    price_str = fb_price
+                    r1d = fb_r1d
         except Exception:
-            price_str = "오류"
-            r1d = r1w = r1m = r6m = r1y = None
+            fb_price, fb_r1d = fetch_naver_etf_fallback(clean_code)
+            if fb_price:
+                price_str = fb_price
+                r1d = fb_r1d
 
         row = (
             f"<tr>"
@@ -337,7 +390,7 @@ def show_dashboard():
     # ==================== 상단 3개 탭 (엑셀 시트 형태) ====================
     tab1, tab2, tab3 = st.tabs(["📊 주요 시장 지표", "⭐ 관심 ETF (퇴직연금)", "📈 상세 차트 (예정)"])
 
-    # [시트 1] 주요 시장 지표 화면 (필라델피아 반도체 지수 차트 삭제)
+    # [시트 1] 주요 시장 지표 화면
     with tab1:
         def fetch_price(symbol):
             ticker = yf.Ticker(symbol)
@@ -434,6 +487,13 @@ def show_dashboard():
     # [시트 2] 관심 ETF list (퇴직연금 포트폴리오)
     with tab2:
         st.subheader("⭐ 관심 ETF list (퇴직연금 포트폴리오)")
+        st.markdown(
+            f"<div class='wy-comment-box'>"
+            f"<div class='wy-comment-title'>📝 WY 포트폴리오 코멘트</div>"
+            f"{WY_COMMENT}"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
         st.caption(
             "거래일 기준 근사치: 1주일(5일) · 1달(21일) · 6달(126일) · 1년(252일) &nbsp;|&nbsp; "
             "**WY 보유 기준:** "
@@ -451,6 +511,7 @@ def show_dashboard():
         st.info("2번째 탭 완성 후, 이곳에 선택 종목의 이동평균선·거래량·비교 차트 등을 추가할 예정입니다.")
 
 show_dashboard()
+
 
 
 
