@@ -165,13 +165,33 @@ st.markdown(
         font-weight: 600;
         padding: 9px 10px;
         text-align: center;
+        vertical-align: middle;
         border-bottom: 2px solid #0F172A;
         white-space: nowrap;
         letter-spacing: -0.2px;
     }
-    table.etf-table thead th:first-child {
+    table.etf-table thead tr:first-child th:first-child {
         text-align: left;
         padding-left: 12px;
+    }
+    /* 2단 병합 헤더(수익률 그룹) 전용 스타일 */
+    table.etf-table thead th.th-group {
+        padding: 6px 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+        border-left: 1px solid rgba(255, 255, 255, 0.18);
+        border-right: 1px solid rgba(255, 255, 255, 0.18);
+        font-size: 13px;
+        letter-spacing: 0.2px;
+    }
+    table.etf-table thead th.th-sub {
+        padding: 5px 8px;
+        font-size: 12px;
+        font-weight: 500;
+        background-color: #244473;
+        border-left: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    table.etf-table thead th.th-sub:last-child {
+        border-right: 1px solid rgba(255, 255, 255, 0.18);
     }
     table.etf-table tbody tr {
         border-bottom: 1px solid #F1F5F9;
@@ -407,7 +427,6 @@ def fetch_naver_stock_summary(clean_code):
             if cons.get("createDate"):
                 out["report_date"] = str(cons.get("createDate"))[:10]
 
-            # 모바일 integration API의 researches 리스트에서 개별 리포트 추출
             researches = data.get("researches") or []
             if isinstance(researches, list):
                 for r in researches[:6]:
@@ -606,17 +625,22 @@ def build_etf_html_table(item_list):
     html_out = (
         "<div class='etf-table-wrap'>"
         "<table class='etf-table'>"
-        "<thead><tr>"
-        "<th>종목명</th>"
-        "<th>코드</th>"
-        "<th>현재가</th>"
-        "<th>등락(전일)</th>"
-        "<th>1주일</th>"
-        "<th>1달</th>"
-        "<th>6달</th>"
-        "<th>1년</th>"
-        "<th>WY 보유</th>"
-        "</tr></thead>"
+        "<thead>"
+        "<tr>"
+        "<th rowspan='2'>종목명</th>"
+        "<th rowspan='2'>코드</th>"
+        "<th rowspan='2'>현재가</th>"
+        "<th rowspan='2'>등락(전일)</th>"
+        "<th colspan='4' class='th-group'>수익률</th>"
+        "<th rowspan='2'>WY 보유</th>"
+        "</tr>"
+        "<tr>"
+        "<th class='th-sub'>1 week</th>"
+        "<th class='th-sub'>1 month</th>"
+        "<th class='th-sub'>6 month</th>"
+        "<th class='th-sub'>1 year</th>"
+        "</tr>"
+        "</thead>"
         f"<tbody>{''.join(rows_html)}</tbody>"
         "</table></div>"
     )
@@ -773,7 +797,7 @@ def show_dashboard():
             unsafe_allow_html=True,
         )
         st.caption(
-            "거래일 기준 근사치: 1주일(5일) · 1달(21일) · 6달(126일) · 1년(252일) &nbsp;|&nbsp; "
+            "거래일 기준 근사치: 1 week(5일) · 1 month(21일) · 6 month(126일) · 1 year(252일) &nbsp;|&nbsp; "
             "**WY 보유 기준:** "
             "🟩 10% 이상 &nbsp;&nbsp;"
             "🟨 5% 이상 &nbsp;&nbsp;"
@@ -998,7 +1022,6 @@ def show_dashboard():
                         c_t1, c_t2, c_t3 = st.columns(3)
                         c_t1.metric("평균 목표가", t_mean_str, f"{upside:+.1f}%")
 
-                        # 최고/최저가 있으면 표시, 없으면 컨센서스/최근 리포트일로 깔끔하게 표시
                         if target_high and target_low:
                             t_high_str = f"{target_high:,.0f}원" if is_kr_stock else f"${target_high:,.2f}"
                             t_low_str = f"{target_low:,.0f}원" if is_kr_stock else f"${target_low:,.2f}"
@@ -1071,7 +1094,6 @@ def show_dashboard():
                             inc_df = tk.quarterly_financials
                             bs_df = tk.quarterly_balance_sheet
 
-                        # 실제 연도별/분기별 배당수익률 계산을 위한 배당금 내역
                         try:
                             divs = tk.dividends
                         except Exception:
@@ -1116,7 +1138,6 @@ def show_dashboard():
                                 else:
                                     res_cells += "<td>-</td>"
 
-                                # 연도별/분기별 실제 배당수익률 계산 (해당 기간 배당금 합계 / 기간 말 종가)
                                 calc_div_str = "-"
                                 if divs is not None and not divs.empty and not daily_hist_5y.empty:
                                     if fin_mode == "연간":
@@ -1157,6 +1178,7 @@ def show_dashboard():
                         st.info("재무제표 데이터를 불러오는 중 오류가 발생했습니다.")
 
 show_dashboard()
+
 
 
 
