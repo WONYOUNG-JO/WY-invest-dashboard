@@ -122,4 +122,89 @@ def show_dashboard():
     BOX_HEIGHT = 195
 
     # [윗단] 4개 박스: 코스피, 코스닥, 원/달러 환율, 한국 10년물 국채금리
-    r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(
+    r1_c1, r1_c2, r1_c3, r1_c4 = st.columns(4)
+
+    with r1_c1:
+        with st.container(border=True, height=BOX_HEIGHT, key="box1"):
+            if kospi_val is not None:
+                st.metric("코스피 지수", f"{kospi_val:,.2f}", f"{kospi_pct:+.2f}%")
+            else:
+                st.metric("코스피 지수", "데이터 없음")
+            st.markdown(
+                f"<div style='font-size:14px; line-height:1.5;'>"
+                f"<b>외국인:</b> {kospi_for}<br>"
+                f"<b>기관:</b> {kospi_inst}</div>",
+                unsafe_allow_html=True,
+            )
+
+    with r1_c2:
+        with st.container(border=True, height=BOX_HEIGHT, key="box2"):
+            if kosdaq_val is not None:
+                st.metric("코스닥 지수", f"{kosdaq_val:,.2f}", f"{kosdaq_pct:+.2f}%")
+            else:
+                st.metric("코스닥 지수", "데이터 없음")
+            st.markdown(
+                f"<div style='font-size:14px; line-height:1.5;'>"
+                f"<b>외국인:</b> {kosdaq_for}<br>"
+                f"<b>기관:</b> {kosdaq_inst}</div>",
+                unsafe_allow_html=True,
+            )
+
+    with r1_c3:
+        with st.container(border=True, height=BOX_HEIGHT, key="box3"):
+            if usdkrw_val is not None:
+                st.metric("원/달러 환율", f"{usdkrw_val:,.2f}원", f"{usdkrw_pct:+.2f}%")
+            else:
+                st.metric("원/달러 환율", "데이터 없음")
+            st.caption("USD/KRW 기준  \nYahoo Finance")
+
+    with r1_c4:
+        with st.container(border=True, height=BOX_HEIGHT, key="box4"):
+            if kr10y_val is not None:
+                st.metric("한국 10년물 국채금리 (%)", f"{kr10y_val:,.2f}%", f"{kr10y_diff:+.2f}%p")
+            else:
+                st.metric("한국 10년물 국채금리 (%)", "데이터 없음")
+            st.caption("KR 10Y Treasury Yield  \nNaver Finance")
+
+    # [아랫단] 4개 박스: 나스닥, S&P500, 다우, 미국 10년물 국채금리
+    r2_c1, r2_c2, r2_c3, r2_c4 = st.columns(4)
+
+    with r2_c1:
+        with st.container(border=True, height=BOX_HEIGHT, key="box5"):
+            if nasdaq_val is not None:
+                st.metric("나스닥 (NASDAQ)", f"{nasdaq_val:,.2f}", f"{nasdaq_pct:+.2f}%")
+            else:
+                st.metric("나스닥 (NASDAQ)", "데이터 없음")
+            st.caption("NASDAQ Composite  \nYahoo Finance")
+
+    with r2_c2:
+        with st.container(border=True, height=BOX_HEIGHT, key="box6"):
+            if sp500_val is not None:
+                st.metric("S&P 500", f"{sp500_val:,.2f}", f"{sp500_pct:+.2f}%")
+            else:
+                st.metric("S&P 500", "데이터 없음")
+            st.caption("S&P 500 Index  \nYahoo Finance")
+
+    with r2_c3:
+        with st.container(border=True, height=BOX_HEIGHT, key="box7"):
+            if dow_val is not None:
+                st.metric("다우존스 (DOW)", f"{dow_val:,.2f}", f"{dow_pct:+.2f}%")
+            else:
+                st.metric("다우존스 (DOW)", "데이터 없음")
+            st.caption("Dow Jones Industrial Average  \nYahoo Finance")
+
+    with r2_c4:
+        with st.container(border=True, height=BOX_HEIGHT, key="box8"):
+            if tnx_val is not None:
+                st.metric("미국 10년물 국채금리 (%)", f"{tnx_val:,.2f}%", f"{tnx_diff:+.2f}%p")
+            else:
+                st.metric("미국 10년물 국채금리 (%)", "데이터 없음")
+            st.caption("US 10Y Treasury Yield  \nYahoo Finance")
+
+    st.divider()
+    st.subheader("최근 6개월 필라델피아 반도체 지수 추이")
+    sox_data = yf.Ticker("^SOX").history(period="6mo")["Close"]
+    st.line_chart(sox_data)
+
+show_dashboard()
+
