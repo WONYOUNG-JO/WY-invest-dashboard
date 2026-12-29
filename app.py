@@ -1,3 +1,4 @@
+import html
 import math
 import os
 import streamlit as st
@@ -28,6 +29,7 @@ WATCHLIST_ETFS = [
     ("TIGER 미국S&P500배당귀족", "429000.KS", 1),
     ("ACE KRX금현물", "411060.KS", 1),
     ("PLUS 고배당주채권혼합", "251600.KS", 1),
+    ("PLUS 태양광&ESS", "457990.KS", 0),
 ]
 
 # ==================== [탭 3] 관심종목 (개인투자) 8종 ====================
@@ -164,6 +166,189 @@ CYCLE_STAGE_INFO = {
     },
 }
 
+# ==================== [탭 5] 주요 일정 관리 (여기만 수정하면 바로 반영) ====================
+SCHEDULE_UPDATED_DATE = "2026-12-29"
+
+SCHEDULE_SECTIONS = {
+    "indicator": {
+        "label": "중요지표 발표일",
+        "short": "중요지표",
+        "icon": "📊",
+        "color": "#3730A3",
+        "bg": "#EEF2FF",
+        "border": "#C7D2FE",
+    },
+    "rate": {
+        "label": "금리결정일",
+        "short": "금리결정",
+        "icon": "🏦",
+        "color": "#B91C1C",
+        "bg": "#FEF2F2",
+        "border": "#FECACA",
+    },
+    "ir": {
+        "label": "중요기업 IR / 실적",
+        "short": "기업 IR",
+        "icon": "🏢",
+        "color": "#0F766E",
+        "bg": "#F0FDFA",
+        "border": "#99F6E4",
+    },
+    "dividend": {
+        "label": "배당 관련 일정",
+        "short": "배당",
+        "icon": "💰",
+        "color": "#B45309",
+        "bg": "#FFFBEB",
+        "border": "#FDE68A",
+    },
+}
+
+# 일정 항목 형식:
+#   date   : "YYYY-MM-DD"
+#   time   : 선택 (예: "22:30 KST", 없으면 "")
+#   section: "indicator" | "rate" | "ir" | "dividend"
+#   title  : 일정 제목
+#   target : 대상 (예: "미국 · BLS", "삼성전자 (005930)")
+#   detail : 한 줄 메모 / 확인 포인트
+#   status : "확정" | "예상" | "예시"
+#   url    : 관련 공시·발표 페이지 링크 (없으면 "")
+#
+# ※ 아래 기본 목록은 화면 구성 확인용 '예시' 일정입니다.
+#   발표·공시 일정 확인 후 날짜를 고치고 status를 "확정"으로 변경해 사용하세요.
+SCHEDULE_EVENTS = [
+    {
+        "date": "2026-12-30",
+        "time": "",
+        "section": "dividend",
+        "title": "연말 결산 배당기준일 공시 확인",
+        "target": "관심종목 · 국내 고배당주",
+        "detail": "선배당·후투자 적용 종목은 기준일이 연초로 다를 수 있어 DART/KIND 공시 확인 필요",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-01-08",
+        "time": "",
+        "section": "indicator",
+        "title": "미국 비농업 고용보고서 (NFP)",
+        "target": "미국 · BLS",
+        "detail": "실업률·시간당 임금 상승률과 국채금리 반응 체크 (공식 발표일 확인 후 수정)",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-01-13",
+        "time": "",
+        "section": "indicator",
+        "title": "미국 소비자물가지수 (CPI)",
+        "target": "미국 · BLS",
+        "detail": "헤드라인·근원 CPI 추이 확인 (공식 발표일 확인 후 수정)",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-01-14",
+        "time": "",
+        "section": "rate",
+        "title": "한국은행 금융통화위원회 기준금리 결정",
+        "target": "한국은행 (BOK)",
+        "detail": "금리 결정 및 포워드가이던스 점검 (한은 연간 일정 확인 후 수정)",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-01-27",
+        "time": "",
+        "section": "rate",
+        "title": "미국 연준 FOMC 기준금리 결정",
+        "target": "미국 연준 (Fed)",
+        "detail": "성명서·기자회견 및 QT/유동성 언급 확인 (Fed 공식 일정 확인 후 수정)",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-01-28",
+        "time": "",
+        "section": "ir",
+        "title": "삼성전자 실적발표 · IR 콘퍼런스콜",
+        "target": "삼성전자 / 삼성전자우 (005930·005935)",
+        "detail": "반도체 부문 이익·HBM 출하·CAPEX 가이던스 점검 (확정 공시 후 날짜 수정)",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-01-29",
+        "time": "",
+        "section": "indicator",
+        "title": "미국 개인소비지출 (PCE) 물가지수",
+        "target": "미국 · BEA",
+        "detail": "연준 선호 물가지표 추이 확인 (공식 발표일 확인 후 수정)",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-02-04",
+        "time": "",
+        "section": "ir",
+        "title": "관심종목 실적발표 · IR 일정 점검 (1차)",
+        "target": "SK텔레콤 · 현대위아 · 삼성전기",
+        "detail": "종목별 확정 IR 일정 확인 시 개별 항목으로 분리 등록",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-02-09",
+        "time": "",
+        "section": "ir",
+        "title": "관심종목 실적발표 · IR 일정 점검 (2차)",
+        "target": "셀트리온 · LS · 경방",
+        "detail": "종목별 확정 IR 일정 및 주주환원 공시 확인 후 날짜 수정",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-02-12",
+        "time": "",
+        "section": "ir",
+        "title": "코스피·코스닥 Top 10 주요 기업 실적/IR 점검",
+        "target": "KOSPI · KOSDAQ Top 10",
+        "detail": "실적 발표 시즌 주요 대형주 가이던스·수급 영향 점검",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-02-25",
+        "time": "",
+        "section": "rate",
+        "title": "한국은행 금융통화위원회 기준금리 결정",
+        "target": "한국은행 (BOK)",
+        "detail": "수정 경제전망 포함 여부 체크 (한은 연간 일정 확인 후 수정)",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-03-31",
+        "time": "",
+        "section": "dividend",
+        "title": "1분기 분기배당 기준일 · 결산배당 지급 점검",
+        "target": "관심종목 · 배당 ETF",
+        "detail": "주총 확정 배당금 및 지급일 공시 확인 후 업데이트",
+        "status": "예시",
+        "url": "",
+    },
+    {
+        "date": "2027-11-30",
+        "time": "",
+        "section": "dividend",
+        "title": "TIGER 미국달러단기채권액티브 분배 기준일 참고",
+        "target": "329750 · 미래에셋자산운용",
+        "detail": "매년 11월 마지막 영업일 기준(통상 12월 초 지급) · 2027년 공지 확인 필요",
+        "status": "예시",
+        "url": "",
+    },
+]
+
 # ==================== PC / 모바일 보기 모드 상태 초기화 (?mode=mobile 지원) ====================
 def _get_initial_mode():
     try:
@@ -207,6 +392,10 @@ if "state_fin_mode" not in st.session_state:
 if "state_cycle_focus" not in st.session_state:
     pt_init = CURRENT_CYCLE_POINT.lower()
     st.session_state["state_cycle_focus"] = pt_init if pt_init in CYCLE_STAGE_INFO else "e"
+if "state_sched_filter" not in st.session_state:
+    st.session_state["state_sched_filter"] = "전체"
+if "state_sched_upcoming" not in st.session_state:
+    st.session_state["state_sched_upcoming"] = True
 
 def _sync_state(widget_key, state_key):
     st.session_state[state_key] = st.session_state[widget_key]
@@ -219,11 +408,11 @@ st.markdown(
         color-scheme: light !important;
     }
 
-    /* 안 2: 언더라인 리포트형 상단 탭 디자인 (4개 탭 동일 가로 크기 + 중앙 정렬) */
+    /* 안 2: 언더라인 리포트형 상단 탭 디자인 (5개 탭 동일 가로 크기 + 중앙 정렬) */
     div[data-testid="stTabs"] [data-baseweb="tab-list"] {
         display: flex !important;
         width: 100% !important;
-        gap: 12px !important;
+        gap: 10px !important;
         background-color: transparent !important;
         border-bottom: 1.5px solid #CBD5E1 !important;
         padding: 0px !important;
@@ -233,12 +422,12 @@ st.markdown(
         flex: 1 1 0px !important;
         justify-content: center !important;
         height: 46px !important;
-        padding: 0px 8px 8px 8px !important;
+        padding: 0px 6px 8px 6px !important;
         background-color: transparent !important;
         border: none !important;
         border-bottom: 3.5px solid transparent !important;
         color: #64748B !important;
-        font-size: 15.5px !important;
+        font-size: 14.5px !important;
         font-weight: 600 !important;
         letter-spacing: -0.2px !important;
         white-space: nowrap !important;
@@ -261,14 +450,15 @@ st.markdown(
         background-color: transparent !important;
     }
 
-    /* 큰 그룹 프레임 (국내/미국/코인·금/글로벌 유동성/탭4 섹션) */
+    /* 큰 그룹 프레임 (국내/미국/코인·금/글로벌 유동성/탭4·탭5 섹션) */
     div[class*="st-key-group_kr"],
     div[class*="st-key-group_us"],
     div[class*="st-key-group_alt"],
     div[class*="st-key-group_liq"],
     div[class*="st-key-group_sig"],
     div[class*="st-key-group_cycle"],
-    div[class*="st-key-group_memo"] {
+    div[class*="st-key-group_memo"],
+    div[class*="st-key-group_sched"] {
         border: 1.5px solid #CBD5E1 !important;
         border-radius: 16px !important;
         padding: 18px 20px 14px 20px !important;
@@ -342,6 +532,7 @@ st.markdown(
     .pill-sig { background-color: #0F172A; color: #FFFFFF; }
     .pill-cyc { background-color: #4338CA; color: #FFFFFF; }
     .pill-memo { background-color: #1B365D; color: #FFFFFF; }
+    .pill-sched { background-color: #1E293B; color: #FFFFFF; }
 
     /* 탭 4: 신호등 종합 요약 배지 & 카드 */
     .sig-summary-bar {
@@ -542,6 +733,140 @@ st.markdown(
         margin-bottom: 4px;
     }
 
+    /* 탭 5: 주요 일정 (섹션별 색상 카드 & 월별 헤더) */
+    .sched-summary-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 7px;
+        margin-bottom: 10px;
+    }
+    .sched-legend-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        border: 1px solid transparent;
+    }
+    .sched-month-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 14.5px;
+        font-weight: 800;
+        color: #1B365D;
+        border-bottom: 2px solid #CBD5E1;
+        padding: 6px 4px 5px 4px;
+        margin: 14px 0 10px 0;
+    }
+    .sched-month-cnt {
+        font-size: 12px;
+        font-weight: 600;
+        color: #64748B;
+    }
+    .sched-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-left: 5px solid #3730A3;
+        border-radius: 12px;
+        padding: 12px 14px 11px 14px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        margin-bottom: 10px;
+        box-sizing: border-box;
+    }
+    .sched-card-past {
+        opacity: 0.65;
+        background-color: #F8FAFC;
+    }
+    .sched-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+    }
+    .sched-cat-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 999px;
+        white-space: nowrap;
+    }
+    .sched-right-badges {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+    }
+    .sched-dday {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    .dday-today { background-color: #DC2626; color: #FFFFFF; }
+    .dday-soon  { background-color: #1B365D; color: #FFFFFF; }
+    .dday-later { background-color: #E2E8F0; color: #334155; }
+    .dday-past  { background-color: #F1F5F9; color: #94A3B8; }
+    .sched-status {
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 6px;
+        white-space: nowrap;
+    }
+    .st-confirmed { background-color: #DCFCE7; color: #166534; }
+    .st-expected  { background-color: #FEF3C7; color: #92400E; }
+    .st-example   { background-color: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; }
+    .sched-date-line {
+        font-size: 12px;
+        font-weight: 700;
+        color: #475569;
+        font-variant-numeric: tabular-nums;
+        margin-bottom: 3px;
+    }
+    .sched-title {
+        font-size: 14px;
+        font-weight: 800;
+        color: #0F172A;
+        line-height: 1.35;
+        margin-bottom: 4px;
+    }
+    .sched-target {
+        font-size: 12px;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 3px;
+    }
+    .sched-detail {
+        font-size: 12px;
+        color: #64748B;
+        line-height: 1.48;
+    }
+    .sched-link {
+        display: inline-block;
+        margin-top: 5px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #2563EB !important;
+        text-decoration: none !important;
+    }
+    .sched-link:hover {
+        text-decoration: underline !important;
+    }
+
     /* 강화된 커스텀 ETF / 재무제표 / 리포트 테이블 스타일 */
     .etf-table-wrap {
         width: 100%;
@@ -573,7 +898,6 @@ st.markdown(
         text-align: left;
         padding-left: 12px;
     }
-    /* 2단 병합 헤더(수익률 그룹) 전용 스타일 - 상단과 동일한 배경색(#1B365D) 통일 */
     table.etf-table thead th.th-group {
         padding: 6px 10px;
         background-color: #1B365D;
@@ -743,15 +1067,16 @@ if is_mobile:
         div[class*="st-key-mode_switch_box"] div[role="radiogroup"] {
             justify-content: flex-start !important;
         }
-        /* 모바일 상단 4개 탭 축소 및 한 줄 유지 */
+        /* 모바일 상단 5개 탭 축소 및 한 줄 유지 */
         div[data-testid="stTabs"] [data-baseweb="tab-list"] {
             gap: 2px !important;
             margin-bottom: 12px !important;
+            overflow-x: auto !important;
         }
         div[data-testid="stTabs"] [data-baseweb="tab"] {
-            height: 40px !important;
-            padding: 0px 2px 6px 2px !important;
-            font-size: 12px !important;
+            height: 38px !important;
+            padding: 0px 2px 5px 2px !important;
+            font-size: 11px !important;
             white-space: nowrap !important;
         }
         /* 그룹 박스 여백 축소 */
@@ -761,7 +1086,8 @@ if is_mobile:
         div[class*="st-key-group_liq"],
         div[class*="st-key-group_sig"],
         div[class*="st-key-group_cycle"],
-        div[class*="st-key-group_memo"] {
+        div[class*="st-key-group_memo"],
+        div[class*="st-key-group_sched"] {
             padding: 12px 10px 10px 10px !important;
             border-radius: 14px !important;
             margin-bottom: 12px !important;
@@ -771,7 +1097,7 @@ if is_mobile:
             padding: 4px 11px !important;
             margin-bottom: 8px !important;
         }
-        /* 모바일 2열 고정 그리드 (Streamlit 기본 세로 적층 방지) */
+        /* 모바일 2열 고정 그리드 */
         div[class*="st-key-mob_2col"] div[data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
@@ -784,7 +1110,7 @@ if is_mobile:
             min-width: 0px !important;
             width: calc(50% - 4px) !important;
         }
-        /* 모바일 3열 고정 그리드 (컨센서스 상단 요약용) */
+        /* 모바일 3열 고정 그리드 */
         div[class*="st-key-mob_3col"] div[data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
@@ -889,60 +1215,42 @@ if is_mobile:
             min-height: 122px !important;
             margin-bottom: 8px !important;
         }
-        .sig-name {
-            font-size: 11.5px !important;
+        .sig-name { font-size: 11.5px !important; }
+        .sig-badge { font-size: 10px !important; padding: 1px 6px !important; }
+        .sig-val { font-size: 17px !important; }
+        .sig-delta { font-size: 10.5px !important; }
+        .sig-foot { font-size: 10px !important; }
+        .cycle-detail-card { padding: 11px 12px !important; }
+        .cycle-detail-row { font-size: 12px !important; }
+        .memo-card { padding: 11px 12px !important; min-height: auto !important; }
+        .memo-card-title { font-size: 12.5px !important; }
+        .memo-card-body { font-size: 12.5px !important; }
+        /* 모바일 탭 5 일정 컴팩트 */
+        .sched-summary-bar {
+            justify-content: flex-start !important;
+            gap: 5px !important;
         }
-        .sig-badge {
-            font-size: 10px !important;
-            padding: 1px 6px !important;
-        }
-        .sig-val {
-            font-size: 17px !important;
-        }
-        .sig-delta {
+        .sched-legend-pill {
             font-size: 10.5px !important;
+            padding: 3px 8px !important;
         }
-        .sig-foot {
-            font-size: 10px !important;
+        .sched-month-hdr {
+            font-size: 13.5px !important;
+            margin: 10px 0 8px 0 !important;
         }
-        .cycle-detail-card {
-            padding: 11px 12px !important;
+        .sched-card {
+            padding: 10px 11px 9px 11px !important;
+            margin-bottom: 8px !important;
         }
-        .cycle-detail-row {
-            font-size: 12px !important;
-        }
-        .memo-card {
-            padding: 11px 12px !important;
-            min-height: auto !important;
-        }
-        .memo-card-title {
-            font-size: 12.5px !important;
-        }
-        .memo-card-body {
-            font-size: 12.5px !important;
-        }
+        .sched-title { font-size: 13px !important; }
+        .sched-target, .sched-detail { font-size: 11.5px !important; }
         /* 모바일 관심 ETF 압축 테이블 (종목명·현재가·전일·1M·6M·보유) */
-        table.etf-mob-table {
-            font-size: 11px !important;
-        }
-        table.etf-mob-table thead th {
-            padding: 6px 3px !important;
-            font-size: 11px !important;
-        }
-        table.etf-mob-table thead th.th-group {
-            padding: 4px 4px !important;
-            font-size: 11px !important;
-        }
-        table.etf-mob-table thead th.th-sub {
-            padding: 4px 3px !important;
-            font-size: 10.5px !important;
-        }
-        table.etf-mob-table thead tr:first-child th:first-child {
-            padding-left: 7px !important;
-        }
-        table.etf-mob-table tbody td {
-            padding: 6px 3px !important;
-        }
+        table.etf-mob-table { font-size: 11px !important; }
+        table.etf-mob-table thead th { padding: 6px 3px !important; font-size: 11px !important; }
+        table.etf-mob-table thead th.th-group { padding: 4px 4px !important; font-size: 11px !important; }
+        table.etf-mob-table thead th.th-sub { padding: 4px 3px !important; font-size: 10.5px !important; }
+        table.etf-mob-table thead tr:first-child th:first-child { padding-left: 7px !important; }
+        table.etf-mob-table tbody td { padding: 6px 3px !important; }
         table.etf-mob-table tbody td.col-name {
             padding-left: 7px !important;
             white-space: normal !important;
@@ -952,52 +1260,21 @@ if is_mobile:
             word-break: keep-all !important;
             font-size: 11px !important;
         }
-        table.etf-mob-table tbody td.col-price {
-            padding-right: 4px !important;
-            font-size: 11px !important;
-        }
-        table.etf-mob-table .ret-badge {
-            min-width: 46px !important;
-            padding: 2px 3px !important;
-            font-size: 10.5px !important;
-        }
-        table.etf-mob-table .hold-dot {
-            width: 15px !important;
-            height: 15px !important;
-            border-radius: 4px !important;
-        }
+        table.etf-mob-table tbody td.col-price { padding-right: 4px !important; font-size: 11px !important; }
+        table.etf-mob-table .ret-badge { min-width: 46px !important; padding: 2px 3px !important; font-size: 10.5px !important; }
+        table.etf-mob-table .hold-dot { width: 15px !important; height: 15px !important; border-radius: 4px !important; }
         /* 모바일 재무제표 4열 압축 테이블 */
-        table.fin-mob-table {
-            font-size: 10.5px !important;
-        }
-        table.fin-mob-table thead th {
-            padding: 6px 3px !important;
-            font-size: 10.5px !important;
-        }
-        table.fin-mob-table thead tr:first-child th:first-child {
-            padding-left: 6px !important;
-        }
-        table.fin-mob-table tbody td {
-            padding: 6px 3px !important;
-        }
-        table.fin-mob-table tbody td.col-name {
-            padding-left: 6px !important;
-            font-size: 10.5px !important;
-        }
+        table.fin-mob-table { font-size: 10.5px !important; }
+        table.fin-mob-table thead th { padding: 6px 3px !important; font-size: 10.5px !important; }
+        table.fin-mob-table thead tr:first-child th:first-child { padding-left: 6px !important; }
+        table.fin-mob-table tbody td { padding: 6px 3px !important; }
+        table.fin-mob-table tbody td.col-name { padding-left: 6px !important; font-size: 10.5px !important; }
         /* 모바일 리포트 테이블 */
-        table.rep-mob-table thead th {
-            padding: 6px 4px !important;
-            font-size: 10.5px !important;
-        }
-        table.rep-mob-table tbody td {
-            padding: 6px 4px !important;
-            font-size: 10.5px !important;
-        }
+        table.rep-mob-table thead th { padding: 6px 4px !important; font-size: 10.5px !important; }
+        table.rep-mob-table tbody td { padding: 6px 4px !important; font-size: 10.5px !important; }
         table.rep-mob-table .rep-date,
         table.rep-mob-table .rep-broker,
-        table.rep-mob-table .rep-link {
-            font-size: 10.5px !important;
-        }
+        table.rep-mob-table .rep-link { font-size: 10.5px !important; }
         </style>
         """,
         unsafe_allow_html=True,
@@ -1041,7 +1318,7 @@ else:
                 key="view_mode_radio",
                 on_change=_on_mode_change,
             )
-    st.write("상단 4개 탭을 눌러 화면을 전환할 수 있습니다. 데이터는 **5분마다 자동으로** 업데이트됩니다.")
+    st.write("상단 5개 탭을 눌러 화면을 전환할 수 있습니다. 데이터는 **5분마다 자동으로** 업데이트됩니다.")
 
 # ==================== 공용 유틸 함수 ====================
 def colorize_supply(val_str):
@@ -1083,14 +1360,12 @@ def fetch_price(symbol):
         pass
     return None, None, None
 
-# 안전한 날짜 필터링 헬퍼
 def filter_since(s, cutoff_dt):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     if s is None or s.empty or not isinstance(s.index, pd.DatetimeIndex):
         return empty_s
     return s[s.index >= cutoff_dt]
 
-# Streamlit Secrets(또는 환경변수)에서 FRED API 키 안전하게 읽기
 def get_fred_api_key():
     try:
         key = st.secrets.get("FRED_API_KEY", "")
@@ -1101,7 +1376,6 @@ def get_fred_api_key():
     env_key = os.environ.get("FRED_API_KEY", "")
     return env_key.strip().strip('"').strip("'") if env_key else ""
 
-# FRED 공식 JSON API 단일 시리즈 조회
 def fetch_fred_series_json(series_id, api_key, start_date="2019-01-01", timeout=6):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     if not api_key:
@@ -1147,7 +1421,6 @@ def fetch_fred_series_json(series_id, api_key, start_date="2019-01-01", timeout=
     except Exception as e:
         return empty_s, str(e).replace(api_key, "***")[:50]
 
-# FRED 8개 시리즈 + S&P 500 병렬 일괄 조회 (30분 캐싱)
 @st.cache_data(ttl=1800, show_spinner=False)
 def _load_liquidity_data_cached(api_key):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
@@ -1192,7 +1465,6 @@ def _load_liquidity_data_cached(api_key):
     m2 = raw.get("m2", empty_s)
     m1 = raw.get("m1", empty_s)
 
-    # 연준 순유동성 ($T) = (WALCL - TGA) / 1e6 - RRP / 1e3
     net_liq = empty_s
     if not walcl.empty and not tga.empty:
         df_liq = pd.DataFrame({"walcl": walcl, "tga": tga}).sort_index().ffill().dropna()
@@ -1209,12 +1481,11 @@ def _load_liquidity_data_cached(api_key):
         net_liq = (df_liq["walcl"] / 1e6) - (df_liq["tga"] / 1e6) - (rrp_aligned / 1e3)
         net_liq = net_liq.resample("W-WED").last().dropna()
 
-    # M2 YoY (%) 및 M1/M2 비율 (%)
     m2_yoy = (m2.pct_change(12) * 100).dropna() if len(m2) > 12 else empty_s
     m1_m2 = empty_s
     if not m1.empty and not m2.empty:
         df_m = pd.DataFrame({"m1": m1, "m2": m2}).dropna()
-        df_m = df_m[df_m.index >= pd.Timestamp("2020-05-01")]  # 2020.05 M1 정의 변경 이후 기준
+        df_m = df_m[df_m.index >= pd.Timestamp("2020-05-01")]
         if not df_m.empty:
             m1_m2 = (df_m["m1"] / df_m["m2"]) * 100
 
@@ -1244,7 +1515,6 @@ def load_liquidity_data(api_key):
         }
     return _load_liquidity_data_cached(api_key)
 
-# 네이버 금융 모바일 API
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     out = {
@@ -1456,9 +1726,10 @@ def build_etf_html_table(item_list, mobile_view=False):
     if mobile_view:
         # 모바일: 종목명 · 현재가 · 전일 · 수익률(1M / 6M) · 보유
         for r in rows:
+            safe_name = html.escape(str(r["name"]))
             rows_html.append(
                 f"<tr>"
-                f"<td class='col-name'>{r['name']}</td>"
+                f"<td class='col-name'>{safe_name}</td>"
                 f"<td class='col-price'>{r['price_str']}</td>"
                 f"<td>{fmt_ret_badge(r['r1d'])}</td>"
                 f"<td>{fmt_ret_badge(r['r1m'])}</td>"
@@ -1488,9 +1759,10 @@ def build_etf_html_table(item_list, mobile_view=False):
 
     # PC: 전체 9열 테이블
     for r in rows:
+        safe_name = html.escape(str(r["name"]))
         rows_html.append(
             f"<tr>"
-            f"<td class='col-name'>{r['name']}</td>"
+            f"<td class='col-name'>{safe_name}</td>"
             f"<td class='col-code'>{r['clean_code']}</td>"
             f"<td class='col-price'>{r['price_str']}</td>"
             f"<td>{fmt_ret_badge(r['r1d'])}</td>"
@@ -1842,13 +2114,11 @@ def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
     cur = current_pt.lower() if current_pt.lower() in CYCLE_STAGE_INFO else "e"
     foc = focus_pt.lower() if focus_pt.lower() in CYCLE_STAGE_INFO else cur
 
-    # 상승 추세선 + 사인파 결합 (고점 t≈3.28, 저점 t≈6.14)
     n_pts = 220
     t_min, t_max = 0.35, 9.15
     ts = [t_min + (t_max - t_min) * i / (n_pts - 1) for i in range(n_pts)]
     trend_fn = lambda t: 3.0 + 0.32 * t
     curve_fn = lambda t: trend_fn(t) - 2.3 * math.cos(t)
-    ys = [curve_fn(t) for t in ts]
     y_trend = [trend_fn(t) for t in ts]
 
     t_peak = math.pi + 0.14
@@ -1877,7 +2147,6 @@ def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
 
     fig = go.Figure()
 
-    # 배경 구간 음영 (강세장 / 약세장 / 회복·재상승)
     fig.add_vrect(x0=t_min, x1=t_peak, fillcolor="rgba(220, 38, 38, 0.045)", line_width=0, layer="below")
     fig.add_vrect(x0=t_peak, x1=t_trough, fillcolor="rgba(37, 99, 235, 0.045)", line_width=0, layer="below")
     fig.add_vrect(x0=t_trough, x1=t_max, fillcolor="rgba(15, 118, 110, 0.045)", line_width=0, layer="below")
@@ -1885,7 +2154,6 @@ def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
     fig.add_vline(x=t_peak, line_dash="dot", line_color="#94A3B8", line_width=1.2)
     fig.add_vline(x=t_trough, line_dash="dot", line_color="#94A3B8", line_width=1.2)
 
-    # 장기 평균 / 중간지점 직선
     fig.add_trace(
         go.Scatter(
             x=ts,
@@ -1897,7 +2165,6 @@ def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
         )
     )
 
-    # 마켓 사이클 곡선 (구간별 색상 구분)
     bull_ts = [t for t in ts if t <= t_peak]
     bear_ts = [t for t in ts if t_peak <= t <= t_trough]
     rec_ts = [t for t in ts if t >= t_trough]
@@ -1927,14 +2194,12 @@ def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
         )
     )
 
-    # 8개 단계 마커 (a ~ h)
     for k, tx in stage_t.items():
         ty = curve_fn(tx)
         meta = CYCLE_STAGE_INFO[k]
         is_cur = (k == cur)
         is_foc = (k == foc) and not is_cur
 
-        # 현재 위치 외곽 강조 링
         if is_cur:
             fig.add_trace(
                 go.Scatter(
@@ -1984,7 +2249,6 @@ def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
             )
         )
 
-    # 현재 위치 호출 화살표 배지 (단일 마커)
     cx, cy = stage_t[cur], curve_fn(stage_t[cur])
     ax_off, ay_off = label_offsets[cur]
     fig.add_annotation(
@@ -2005,13 +2269,11 @@ def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
         borderpad=5,
     )
 
-    # 상단 구간 라벨
     top_y = 8.05
     fig.add_annotation(x=(t_min + t_peak) / 2, y=top_y, text="<b>강세장 (Bull)</b>", showarrow=False, font=dict(color="#B91C1C", size=12 if not mobile_view else 10.5))
     fig.add_annotation(x=(t_peak + t_trough) / 2, y=top_y, text="<b>약세장 (Bear)</b>", showarrow=False, font=dict(color="#1D4ED8", size=12 if not mobile_view else 10.5))
     fig.add_annotation(x=(t_trough + t_max) / 2, y=top_y, text="<b>새 사이클</b>", showarrow=False, font=dict(color="#0F766E", size=12 if not mobile_view else 10.5))
 
-    # 장기 평균선 설명 텍스트
     fig.add_annotation(
         x=4.55,
         y=trend_fn(4.55) + 0.58,
@@ -2052,10 +2314,95 @@ def build_cycle_figure(current_pt="e", focus_pt="e", mobile_view=False):
     )
     return fig
 
+# ==================== [탭 5 전용] 일정 파싱 & 카드 HTML 생성 ====================
+WEEKDAYS_KR = ["월", "화", "수", "목", "금", "토", "일"]
+
+def parse_schedule_events(events, today_dt):
+    parsed = []
+    for ev in events:
+        raw_dt = str(ev.get("date", "")).strip()
+        try:
+            dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        sec_key = str(ev.get("section", "indicator")).strip()
+        if sec_key not in SCHEDULE_SECTIONS:
+            sec_key = "indicator"
+        parsed.append({
+            **ev,
+            "date_obj": dt_obj,
+            "section": sec_key,
+            "d_days": (dt_obj - today_dt).days,
+        })
+    parsed.sort(key=lambda x: (x["date_obj"], str(x.get("time", "")), str(x.get("title", ""))))
+    return parsed
+
+def build_sched_card_html(ev):
+    sec = SCHEDULE_SECTIONS[ev["section"]]
+    dt_obj = ev["date_obj"]
+    d_days = ev["d_days"]
+    wday = WEEKDAYS_KR[dt_obj.weekday()]
+
+    if d_days == 0:
+        dday_txt, dday_cls = "D-Day", "dday-today"
+    elif 0 < d_days <= 7:
+        dday_txt, dday_cls = f"D-{d_days}", "dday-soon"
+    elif d_days > 7:
+        dday_txt, dday_cls = f"D-{d_days}", "dday-later"
+    else:
+        dday_txt, dday_cls = f"종료 ({abs(d_days)}일 전)", "dday-past"
+
+    raw_status = str(ev.get("status", "예시")).strip()
+    if raw_status == "확정":
+        st_cls = "st-confirmed"
+    elif raw_status == "예상":
+        st_cls = "st-expected"
+    else:
+        st_cls = "st-example"
+
+    time_str = str(ev.get("time", "")).strip()
+    time_html = f" · {html.escape(time_str)}" if time_str else ""
+    safe_title = html.escape(str(ev.get("title", "-")))
+    safe_target = html.escape(str(ev.get("target", "")).strip())
+    safe_detail = html.escape(str(ev.get("detail", "")).strip())
+    safe_status = html.escape(raw_status)
+
+    target_html = f"<div class='sched-target'>대상: {safe_target}</div>" if safe_target else ""
+    detail_html = f"<div class='sched-detail'>{safe_detail}</div>" if safe_detail else ""
+
+    raw_url = str(ev.get("url", "")).strip()
+    link_html = ""
+    if raw_url.startswith(("http://", "https://")):
+        safe_url = html.escape(raw_url, quote=True)
+        link_html = f"<a class='sched-link' href='{safe_url}' target='_blank' rel='noopener noreferrer'>관련 공시/발표 보기 ↗</a>"
+
+    past_cls = " sched-card-past" if d_days < 0 else ""
+
+    return (
+        f"<div class='sched-card{past_cls}' style='border-left-color:{sec['color']};'>"
+        f"<div class='sched-card-top'>"
+        f"<span class='sched-cat-badge' style='background-color:{sec['bg']}; color:{sec['color']}; border:1px solid {sec['border']};'>"
+        f"{sec['icon']} {sec['short']}</span>"
+        f"<span class='sched-right-badges'>"
+        f"<span class='sched-dday {dday_cls}'>{dday_txt}</span>"
+        f"<span class='sched-status {st_cls}'>{safe_status}</span>"
+        f"</span>"
+        f"</div>"
+        f"<div class='sched-date-line'>{dt_obj.strftime('%Y.%m.%d')} ({wday}){time_html}</div>"
+        f"<div class='sched-title'>{safe_title}</div>"
+        f"{target_html}"
+        f"{detail_html}"
+        f"{link_html}"
+        f"</div>"
+    )
+
 # ==================== 메인 대시보드 (5분마다 자동 갱신) ====================
 @st.fragment(run_every="5m")
 def show_dashboard(mobile_view=False):
-    now_kst = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d %H:%M:%S")
+    now_dt = datetime.now(ZoneInfo("Asia/Seoul"))
+    now_kst = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    today_kst = now_dt.date()
+
     if mobile_view:
         with st.container(key="mob_row_meta"):
             col_time, col_btn = st.columns([1.65, 1.0], vertical_alignment="center")
@@ -2065,7 +2412,7 @@ def show_dashboard(mobile_view=False):
                 if st.button("🔄 새로고침", use_container_width=True):
                     st.cache_data.clear()
                     st.rerun(scope="fragment")
-        tab1, tab2, tab3, tab4 = st.tabs(["📊 시장", "💼 ETF", "🔍 종목", "💡 인사이트"])
+        tab1, tab2, tab3, tab4, tab5 = st.tabs(["📊 시장", "💼 ETF", "🔍 종목", "💡 뷰", "📅 일정"])
     else:
         col_time, col_btn = st.columns([4, 1])
         with col_time:
@@ -2074,11 +2421,12 @@ def show_dashboard(mobile_view=False):
             if st.button("🔄 지금 새로고침"):
                 st.cache_data.clear()
                 st.rerun(scope="fragment")
-        tab1, tab2, tab3, tab4 = st.tabs([
+        tab1, tab2, tab3, tab4, tab5 = st.tabs([
             "📊 주요 시장 지표",
             "💼 관심 ETF (퇴직연금)",
             "🔍 관심종목 (개인투자)",
             "💡 투자 인사이트",
+            "📅 주요 일정",
         ])
 
     # ==================== [시트 1] 주요 시장 지표 ====================
@@ -2507,7 +2855,7 @@ def show_dashboard(mobile_view=False):
                         else:
                             st.info("유동성 차트 데이터를 불러오지 못했습니다.")
 
-    # ==================== [시트 2] 관심 ETF (퇴직연금) — 코멘트 제거, 테이블 집중 ====================
+    # ==================== [시트 2] 관심 ETF (퇴직연금) ====================
     with tab2:
         if mobile_view:
             st.markdown("<div style='font-size:15px; font-weight:700; color:#0F172A; margin-bottom:4px;'>💼 관심 ETF (퇴직연금)</div>", unsafe_allow_html=True)
@@ -2851,10 +3199,10 @@ def show_dashboard(mobile_view=False):
                         url = rp.get("url", "#")
                         rep_rows += (
                             f"<tr>"
-                            f"<td class='rep-date'>{rp['date']}</td>"
-                            f"<td class='rep-broker'>{rp['broker']}</td>"
+                            f"<td class='rep-date'>{html.escape(str(rp['date']))}</td>"
+                            f"<td class='rep-broker'>{html.escape(str(rp['broker']))}</td>"
                             f"<td style='text-align:left; padding-left:6px;'>"
-                            f"<a class='rep-link' href='{url}' target='_blank' rel='noopener noreferrer' title='{full_title}'>{title_short}</a>"
+                            f"<a class='rep-link' href='{html.escape(url, quote=True)}' target='_blank' rel='noopener noreferrer' title='{html.escape(full_title, quote=True)}'>{html.escape(title_short)}</a>"
                             f"</td>"
                             f"</tr>"
                         )
@@ -3037,7 +3385,6 @@ def show_dashboard(mobile_view=False):
             + "</div>"
         )
 
-        # --- 1) 대표 지표 신호등 보드 (8종) ---
         with st.container(border=True, key="group_sig"):
             if mobile_view:
                 st.markdown("<div class='pill-badge pill-sig'>🚦 대표 지표 신호등</div>", unsafe_allow_html=True)
@@ -3063,7 +3410,6 @@ def show_dashboard(mobile_view=False):
                         with col:
                             st.markdown(build_sig_card_html(sig_items[row_idx + offset]), unsafe_allow_html=True)
 
-        # --- 2) 하워드 막스 마켓 사이클 (단일 마커: CURRENT_CYCLE_POINT) ---
         cur_pt = CURRENT_CYCLE_POINT.lower() if CURRENT_CYCLE_POINT.lower() in CYCLE_STAGE_INFO else "e"
         cycle_opts = list("abcdefgh")
         cycle_labels = {
@@ -3138,7 +3484,6 @@ def show_dashboard(mobile_view=False):
                         "이곳에서 바로 펼쳐보실 수 있습니다."
                     )
 
-        # --- 3) 개인 생각 & 전략 메모 (3분할 + 이전 기록 아카이브) ---
         with st.container(border=True, key="group_memo"):
             st.markdown(
                 f"<div class='pill-badge pill-memo'>📝 WY 개인 생각 & 전략 메모 (updated on {CYCLE_UPDATED_DATE})</div>",
@@ -3175,7 +3520,134 @@ def show_dashboard(mobile_view=False):
                         unsafe_allow_html=True,
                     )
 
+    # ==================== [시트 5] 주요 일정 (지표 · 금리 · 기업 IR · 배당) ====================
+    with tab5:
+        all_events = parse_schedule_events(SCHEDULE_EVENTS, today_kst)
+        filter_opts = ["전체", "중요지표", "금리결정", "기업 IR", "배당"]
+        short_to_key = {v["short"]: k for k, v in SCHEDULE_SECTIONS.items()}
+        f_idx = filter_opts.index(st.session_state["state_sched_filter"])
+
+        with st.container(border=True, key="group_sched"):
+            if mobile_view:
+                st.markdown(
+                    f"<div class='pill-badge pill-sched'>📅 주요 일정 ({SCHEDULE_UPDATED_DATE})</div>",
+                    unsafe_allow_html=True,
+                )
+                with st.container(key="mob_row_sched_ctrl"):
+                    sc_l, sc_r = st.columns([1.25, 1.0], vertical_alignment="center")
+                    with sc_l:
+                        picked_filter = st.selectbox(
+                            "섹션 필터",
+                            filter_opts,
+                            index=f_idx,
+                            label_visibility="collapsed",
+                            key="tab5_sched_filter_mob",
+                            on_change=_sync_state,
+                            args=("tab5_sched_filter_mob", "state_sched_filter"),
+                        )
+                    with sc_r:
+                        only_upcoming = st.toggle(
+                            "예정만",
+                            value=st.session_state["state_sched_upcoming"],
+                            key="tab5_sched_upcoming_mob",
+                            on_change=_sync_state,
+                            args=("tab5_sched_upcoming_mob", "state_sched_upcoming"),
+                        )
+            else:
+                sh_l, sh_r = st.columns([2.2, 2.8], vertical_alignment="center")
+                with sh_l:
+                    st.markdown(
+                        f"<div class='pill-badge pill-sched' style='margin-bottom:4px;'>"
+                        f"📅 주요 일정 (지표 · 금리 · 기업 IR · 배당 · {SCHEDULE_UPDATED_DATE})</div>",
+                        unsafe_allow_html=True,
+                    )
+                with sh_r:
+                    fc_l, fc_r = st.columns([2.7, 1.2], vertical_alignment="center")
+                    with fc_l:
+                        picked_filter = st.radio(
+                            "섹션 필터",
+                            filter_opts,
+                            index=f_idx,
+                            horizontal=True,
+                            label_visibility="collapsed",
+                            key="tab5_sched_filter_pc",
+                            on_change=_sync_state,
+                            args=("tab5_sched_filter_pc", "state_sched_filter"),
+                        )
+                    with fc_r:
+                        only_upcoming = st.toggle(
+                            "다가오는 일정만",
+                            value=st.session_state["state_sched_upcoming"],
+                            key="tab5_sched_upcoming_pc",
+                            on_change=_sync_state,
+                            args=("tab5_sched_upcoming_pc", "state_sched_upcoming"),
+                        )
+
+            base_events = [e for e in all_events if e["d_days"] >= 0] if only_upcoming else all_events
+            sec_counts = {k: sum(1 for e in base_events if e["section"] == k) for k in SCHEDULE_SECTIONS}
+
+            legend_pills = [
+                f"<span class='sched-legend-pill' style='background-color:{meta['bg']}; color:{meta['color']}; border-color:{meta['border']};'>"
+                f"{meta['icon']} {meta['short']} {sec_counts[k]}</span>"
+                for k, meta in SCHEDULE_SECTIONS.items()
+            ]
+            upcoming_all = [e for e in all_events if e["d_days"] >= 0]
+            if upcoming_all:
+                nxt = upcoming_all[0]
+                nxt_dday = "D-Day" if nxt["d_days"] == 0 else f"D-{nxt['d_days']}"
+                nxt_md = nxt["date_obj"].strftime("%m.%d")
+                legend_pills.append(
+                    f"<span class='sched-legend-pill' style='background-color:#1B365D; color:#FFFFFF;'>"
+                    f"다음: {nxt_dday} ({nxt_md} {SCHEDULE_SECTIONS[nxt['section']]['short']})</span>"
+                )
+            st.markdown(f"<div class='sched-summary-bar'>{''.join(legend_pills)}</div>", unsafe_allow_html=True)
+            st.caption("※ **`예시`** 배지 항목은 화면 구성용 기본 일정입니다. 공식 발표·공시 확인 후 `SCHEDULE_EVENTS`에서 날짜를 수정하고 `\"확정\"`으로 변경해 주세요.")
+
+            if picked_filter == "전체":
+                shown_events = base_events
+            else:
+                target_sec = short_to_key[picked_filter]
+                shown_events = [e for e in base_events if e["section"] == target_sec]
+
+            if not shown_events:
+                st.info("선택한 조건에 해당하는 일정이 없습니다. `다가오는 일정만` 토글을 끄거나 필터를 `전체`로 바꿔 보세요.")
+            else:
+                grouped = {}
+                for ev in shown_events:
+                    ym_key = (ev["date_obj"].year, ev["date_obj"].month)
+                    grouped.setdefault(ym_key, []).append(ev)
+
+                for (yr, mo), ev_list in sorted(grouped.items()):
+                    st.markdown(
+                        f"<div class='sched-month-hdr'>"
+                        f"<span>{yr}년 {mo}월</span>"
+                        f"<span class='sched-month-cnt'>{len(ev_list)}건</span>"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+                    if mobile_view:
+                        for ev in ev_list:
+                            st.markdown(build_sched_card_html(ev), unsafe_allow_html=True)
+                    else:
+                        for idx in range(0, len(ev_list), 2):
+                            sc1, sc2 = st.columns(2)
+                            with sc1:
+                                st.markdown(build_sched_card_html(ev_list[idx]), unsafe_allow_html=True)
+                            with sc2:
+                                if idx + 1 < len(ev_list):
+                                    st.markdown(build_sched_card_html(ev_list[idx + 1]), unsafe_allow_html=True)
+
+            with st.expander("📋 일정 업데이트 가이드 · IR 체크 대상 기업", expanded=False):
+                watch_str = ", ".join(f"{name}({sym.replace('.KS', '').replace('.KQ', '')})" for name, sym in WATCHLIST_STOCKS.items())
+                st.markdown(
+                    f"**1) 관심종목 IR 체크 대상 (8종):** {watch_str}  \n"
+                    f"**2) 추가 점검 대상:** 코스피 · 코스닥 시가총액 Top 10 기업 IR/실적 발표, 연준 FOMC · 한은 금통위 · 미국 CPI/PCE/고용보고서  \n"
+                    f"**3) 반복 분배 일정 참고:** `TIGER 미국달러단기채권액티브(329750)` 연 1회(매년 11월 마지막 영업일 기준, 통상 12월 초 지급)  \n"
+                    f"**4) 수정 위치:** `app.py` 상단 `SCHEDULE_EVENTS` 리스트에 딕셔너리 한 줄을 추가/수정하고 `status`를 `\"확정\"`, `\"예상\"`, `\"예시\"` 중 하나로 입력하시면 됩니다. (`url`에 링크를 넣으면 카드 하단에 바로가기 버튼이 자동으로 표시됩니다.)"
+                )
+
 show_dashboard(mobile_view=is_mobile)
+
 
 
 
