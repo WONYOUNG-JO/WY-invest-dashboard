@@ -1,0 +1,12 @@
+name: Test OpenDART Connection
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test-dart:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check OpenDART Connection
+        run: |
+          curl -sS -w "\nHTTP_CODE:%{http_code}\n" --connect-timeout 10 --max-time 20 "https://opendart.fss.or.kr/api/list.json" || echo "TIMEOUT_OR_BLOCKED"
