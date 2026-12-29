@@ -1,6 +1,10 @@
 import html
+import io
 import math
 import os
+import re
+import zipfile
+import xml.etree.ElementTree as ET
 import streamlit as st
 import yfinance as yf
 import pandas as pd
@@ -8,7 +12,7 @@ import requests
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 st.set_page_config(page_title="Investment Dashboard (created by WY)", layout="wide")
@@ -43,6 +47,9 @@ WATCHLIST_STOCKS = {
     "현대위아": "011210.KS",
     "삼성전기": "009150.KS",
 }
+
+# OpenDART 공시 피드에 수동으로 더 넣고 싶은 기업이 있으면 ("종목명", "6자리코드") 형태로 추가
+EXTRA_DART_STOCKS = []
 
 # ==================== [탭 4] 하워드 막스 사이클 & 개인 전략 메모 (여기만 수정하면 바로 반영) ====================
 CURRENT_CYCLE_POINT = "e"          # a ~ h 중 현재 시장 위치 (WY 판단)
@@ -204,18 +211,8 @@ SCHEDULE_SECTIONS = {
     },
 }
 
-# 일정 항목 형식:
-#   date   : "YYYY-MM-DD"
-#   time   : 선택 (예: "22:30 KST", 없으면 "")
-#   section: "indicator" | "rate" | "ir" | "dividend"
-#   title  : 일정 제목
-#   target : 대상 (예: "미국 · BLS", "삼성전자 (005930)")
-#   detail : 한 줄 메모 / 확인 포인트
-#   status : "확정" | "예상" | "예시"
-#   url    : 관련 공시·발표 페이지 링크 (없으면 "")
-#
 # ※ 아래 기본 목록은 화면 구성 확인용 '예시' 일정입니다.
-#   발표·공시 일정 확인 후 날짜를 고치고 status를 "확정"으로 변경해 사용하세요.
+#   하단 OpenDART 자동 공시 피드에서 실제 날짜를 확인한 뒤 이곳을 수정하고 "확정"으로 변경해 사용하세요.
 SCHEDULE_EVENTS = [
     {
         "date": "2026-12-30",
@@ -396,6 +393,12 @@ if "state_sched_filter" not in st.session_state:
     st.session_state["state_sched_filter"] = "전체"
 if "state_sched_upcoming" not in st.session_state:
     st.session_state["state_sched_upcoming"] = True
+if "state_dart_cat" not in st.session_state:
+    st.session_state["state_dart_cat"] = "전체"
+if "state_dart_grp" not in st.session_state:
+    st.session_state["state_dart_grp"] = "전체"
+if "state_dart_days" not in st.session_state:
+    st.session_state["state_dart_days"] = "60일"
 
 def _sync_state(widget_key, state_key):
     st.session_state[state_key] = st.session_state[widget_key]
@@ -450,7 +453,7 @@ st.markdown(
         background-color: transparent !important;
     }
 
-    /* 큰 그룹 프레임 (국내/미국/코인·금/글로벌 유동성/탭4·탭5 섹션) */
+    /* 큰 그룹 프레임 */
     div[class*="st-key-group_kr"],
     div[class*="st-key-group_us"],
     div[class*="st-key-group_alt"],
@@ -458,7 +461,8 @@ st.markdown(
     div[class*="st-key-group_sig"],
     div[class*="st-key-group_cycle"],
     div[class*="st-key-group_memo"],
-    div[class*="st-key-group_sched"] {
+    div[class*="st-key-group_sched"],
+    div[class*="st-key-group_dart"] {
         border: 1.5px solid #CBD5E1 !important;
         border-radius: 16px !important;
         padding: 18px 20px 14px 20px !important;
@@ -533,6 +537,7 @@ st.markdown(
     .pill-cyc { background-color: #4338CA; color: #FFFFFF; }
     .pill-memo { background-color: #1B365D; color: #FFFFFF; }
     .pill-sched { background-color: #1E293B; color: #FFFFFF; }
+    .pill-dart { background-color: #0F766E; color: #FFFFFF; }
 
     /* 탭 4: 신호등 종합 요약 배지 & 카드 */
     .sig-summary-bar {
@@ -867,7 +872,63 @@ st.markdown(
         text-decoration: underline !important;
     }
 
-    /* 강화된 커스텀 ETF / 재무제표 / 리포트 테이블 스타일 */
+    /* 탭 5 하단: OpenDART 자동 공시 피드 */
+    .dart-grp-tag {
+        display: inline-block;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 5px;
+        background-color: #F1F5F9;
+        color: #475569;
+        border: 1px solid #E2E8F0;
+        margin-left: 4px;
+        white-space: nowrap;
+    }
+    .dart-link {
+        color: #0F172A !important;
+        text-decoration: none !important;
+        font-weight: 600;
+    }
+    .dart-link:hover {
+        color: #0F766E !important;
+        text-decoration: underline !important;
+    }
+    .dart-mob-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-left: 4px solid #0F766E;
+        border-radius: 10px;
+        padding: 9px 11px;
+        margin-bottom: 7px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+    }
+    .dart-mob-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 4px;
+        flex-wrap: wrap;
+    }
+    .dart-mob-date {
+        font-size: 11px;
+        font-weight: 700;
+        color: #64748B;
+        font-variant-numeric: tabular-nums;
+    }
+    .dart-mob-corp {
+        font-size: 12px;
+        font-weight: 700;
+        color: #1B365D;
+        margin-bottom: 3px;
+    }
+    .dart-mob-title {
+        font-size: 12.5px;
+        line-height: 1.4;
+    }
+
+    /* 강화된 커스텀 ETF / 재무제표 / 리포트 / DART 테이블 스타일 */
     .etf-table-wrap {
         width: 100%;
         overflow-x: auto;
@@ -952,6 +1013,12 @@ st.markdown(
         padding-right: 12px;
         font-weight: 600;
         color: #0F172A;
+    }
+    table.dart-table tbody td.col-title {
+        text-align: left;
+        padding-left: 10px;
+        white-space: normal;
+        line-height: 1.4;
     }
 
     /* 애널리스트 리포트 전용 컴팩트 셀 & 링크 스타일 */
@@ -1067,7 +1134,6 @@ if is_mobile:
         div[class*="st-key-mode_switch_box"] div[role="radiogroup"] {
             justify-content: flex-start !important;
         }
-        /* 모바일 상단 5개 탭 축소 및 한 줄 유지 */
         div[data-testid="stTabs"] [data-baseweb="tab-list"] {
             gap: 2px !important;
             margin-bottom: 12px !important;
@@ -1079,7 +1145,6 @@ if is_mobile:
             font-size: 11px !important;
             white-space: nowrap !important;
         }
-        /* 그룹 박스 여백 축소 */
         div[class*="st-key-group_kr"],
         div[class*="st-key-group_us"],
         div[class*="st-key-group_alt"],
@@ -1087,7 +1152,8 @@ if is_mobile:
         div[class*="st-key-group_sig"],
         div[class*="st-key-group_cycle"],
         div[class*="st-key-group_memo"],
-        div[class*="st-key-group_sched"] {
+        div[class*="st-key-group_sched"],
+        div[class*="st-key-group_dart"] {
             padding: 12px 10px 10px 10px !important;
             border-radius: 14px !important;
             margin-bottom: 12px !important;
@@ -1097,7 +1163,6 @@ if is_mobile:
             padding: 4px 11px !important;
             margin-bottom: 8px !important;
         }
-        /* 모바일 2열 고정 그리드 */
         div[class*="st-key-mob_2col"] div[data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
@@ -1110,7 +1175,6 @@ if is_mobile:
             min-width: 0px !important;
             width: calc(50% - 4px) !important;
         }
-        /* 모바일 3열 고정 그리드 */
         div[class*="st-key-mob_3col"] div[data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
@@ -1123,16 +1187,9 @@ if is_mobile:
             min-width: 0px !important;
             width: calc(33.33% - 4px) !important;
         }
-        div[class*="st-key-mob_3col"] [data-testid="stMetricValue"] {
-            font-size: 14.5px !important;
-        }
-        div[class*="st-key-mob_3col"] [data-testid="stMetricLabel"] {
-            font-size: 11px !important;
-        }
-        div[class*="st-key-mob_3col"] [data-testid="stMetricDelta"] {
-            font-size: 11px !important;
-        }
-        /* 비율 유지형 가로 행 */
+        div[class*="st-key-mob_3col"] [data-testid="stMetricValue"] { font-size: 14.5px !important; }
+        div[class*="st-key-mob_3col"] [data-testid="stMetricLabel"] { font-size: 11px !important; }
+        div[class*="st-key-mob_3col"] [data-testid="stMetricDelta"] { font-size: 11px !important; }
         div[class*="st-key-mob_row"] div[data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
@@ -1144,7 +1201,6 @@ if is_mobile:
         div[class*="st-key-mob_row"] div[data-testid="column"] {
             min-width: 0px !important;
         }
-        /* 모바일 카드 폰트 및 패딩 */
         div[class*="st-key-kr_box"],
         div[class*="st-key-us_box"],
         div[class*="st-key-alt_box"],
@@ -1169,15 +1225,11 @@ if is_mobile:
         div[class*="st-key-kr_box"] [data-testid="stMetricLabel"],
         div[class*="st-key-us_box"] [data-testid="stMetricLabel"],
         div[class*="st-key-alt_box"] [data-testid="stMetricLabel"],
-        div[class*="st-key-liq_box"] [data-testid="stMetricLabel"] {
-            font-size: 11.5px !important;
-        }
+        div[class*="st-key-liq_box"] [data-testid="stMetricLabel"] { font-size: 11.5px !important; }
         div[class*="st-key-kr_box"] [data-testid="stMetricDelta"],
         div[class*="st-key-us_box"] [data-testid="stMetricDelta"],
         div[class*="st-key-alt_box"] [data-testid="stMetricDelta"],
-        div[class*="st-key-liq_box"] [data-testid="stMetricDelta"] {
-            font-size: 11.5px !important;
-        }
+        div[class*="st-key-liq_box"] [data-testid="stMetricDelta"] { font-size: 11.5px !important; }
         div[class*="st-key-kr_box"] [data-testid="stCaptionContainer"],
         div[class*="st-key-us_box"] [data-testid="stCaptionContainer"],
         div[class*="st-key-alt_box"] [data-testid="stCaptionContainer"],
@@ -1185,36 +1237,14 @@ if is_mobile:
             font-size: 10.5px !important;
             line-height: 1.3 !important;
         }
-        div[class*="st-key-stk_metric"] {
-            padding: 8px 10px !important;
-        }
-        div[class*="st-key-stk_metric"] [data-testid="stMetricValue"] {
-            font-size: 16.5px !important;
-        }
-        div[class*="st-key-stk_metric"] [data-testid="stMetricLabel"] {
-            font-size: 11px !important;
-        }
-        div[class*="st-key-stk_metric"] [data-testid="stMetricDelta"] {
-            font-size: 10.5px !important;
-        }
-        div[class*="st-key-sub_card_box"] {
-            padding: 12px 10px !important;
-            margin-bottom: 10px !important;
-        }
-        /* 모바일 탭 4 신호등 & 메모 컴팩트 */
-        .sig-summary-bar {
-            justify-content: flex-start !important;
-            gap: 5px !important;
-        }
-        .sig-pill {
-            font-size: 11px !important;
-            padding: 3px 8px !important;
-        }
-        .sig-card {
-            padding: 10px 10px 8px 10px !important;
-            min-height: 122px !important;
-            margin-bottom: 8px !important;
-        }
+        div[class*="st-key-stk_metric"] { padding: 8px 10px !important; }
+        div[class*="st-key-stk_metric"] [data-testid="stMetricValue"] { font-size: 16.5px !important; }
+        div[class*="st-key-stk_metric"] [data-testid="stMetricLabel"] { font-size: 11px !important; }
+        div[class*="st-key-stk_metric"] [data-testid="stMetricDelta"] { font-size: 10.5px !important; }
+        div[class*="st-key-sub_card_box"] { padding: 12px 10px !important; margin-bottom: 10px !important; }
+        .sig-summary-bar { justify-content: flex-start !important; gap: 5px !important; }
+        .sig-pill { font-size: 11px !important; padding: 3px 8px !important; }
+        .sig-card { padding: 10px 10px 8px 10px !important; min-height: 122px !important; margin-bottom: 8px !important; }
         .sig-name { font-size: 11.5px !important; }
         .sig-badge { font-size: 10px !important; padding: 1px 6px !important; }
         .sig-val { font-size: 17px !important; }
@@ -1225,26 +1255,12 @@ if is_mobile:
         .memo-card { padding: 11px 12px !important; min-height: auto !important; }
         .memo-card-title { font-size: 12.5px !important; }
         .memo-card-body { font-size: 12.5px !important; }
-        /* 모바일 탭 5 일정 컴팩트 */
-        .sched-summary-bar {
-            justify-content: flex-start !important;
-            gap: 5px !important;
-        }
-        .sched-legend-pill {
-            font-size: 10.5px !important;
-            padding: 3px 8px !important;
-        }
-        .sched-month-hdr {
-            font-size: 13.5px !important;
-            margin: 10px 0 8px 0 !important;
-        }
-        .sched-card {
-            padding: 10px 11px 9px 11px !important;
-            margin-bottom: 8px !important;
-        }
+        .sched-summary-bar { justify-content: flex-start !important; gap: 5px !important; }
+        .sched-legend-pill { font-size: 10.5px !important; padding: 3px 8px !important; }
+        .sched-month-hdr { font-size: 13.5px !important; margin: 10px 0 8px 0 !important; }
+        .sched-card { padding: 10px 11px 9px 11px !important; margin-bottom: 8px !important; }
         .sched-title { font-size: 13px !important; }
         .sched-target, .sched-detail { font-size: 11.5px !important; }
-        /* 모바일 관심 ETF 압축 테이블 (종목명·현재가·전일·1M·6M·보유) */
         table.etf-mob-table { font-size: 11px !important; }
         table.etf-mob-table thead th { padding: 6px 3px !important; font-size: 11px !important; }
         table.etf-mob-table thead th.th-group { padding: 4px 4px !important; font-size: 11px !important; }
@@ -1263,13 +1279,11 @@ if is_mobile:
         table.etf-mob-table tbody td.col-price { padding-right: 4px !important; font-size: 11px !important; }
         table.etf-mob-table .ret-badge { min-width: 46px !important; padding: 2px 3px !important; font-size: 10.5px !important; }
         table.etf-mob-table .hold-dot { width: 15px !important; height: 15px !important; border-radius: 4px !important; }
-        /* 모바일 재무제표 4열 압축 테이블 */
         table.fin-mob-table { font-size: 10.5px !important; }
         table.fin-mob-table thead th { padding: 6px 3px !important; font-size: 10.5px !important; }
         table.fin-mob-table thead tr:first-child th:first-child { padding-left: 6px !important; }
         table.fin-mob-table tbody td { padding: 6px 3px !important; }
         table.fin-mob-table tbody td.col-name { padding-left: 6px !important; font-size: 10.5px !important; }
-        /* 모바일 리포트 테이블 */
         table.rep-mob-table thead th { padding: 6px 4px !important; font-size: 10.5px !important; }
         table.rep-mob-table tbody td { padding: 6px 4px !important; font-size: 10.5px !important; }
         table.rep-mob-table .rep-date,
@@ -1366,15 +1380,21 @@ def filter_since(s, cutoff_dt):
         return empty_s
     return s[s.index >= cutoff_dt]
 
-def get_fred_api_key():
+def _get_secret_value(secret_name):
     try:
-        key = st.secrets.get("FRED_API_KEY", "")
+        key = st.secrets.get(secret_name, "")
         if key:
             return str(key).strip().strip('"').strip("'")
     except Exception:
         pass
-    env_key = os.environ.get("FRED_API_KEY", "")
+    env_key = os.environ.get(secret_name, "")
     return env_key.strip().strip('"').strip("'") if env_key else ""
+
+def get_fred_api_key():
+    return _get_secret_value("FRED_API_KEY")
+
+def get_opendart_api_key():
+    return _get_secret_value("OPENDART_API_KEY")
 
 def fetch_fred_series_json(series_id, api_key, start_date="2019-01-01", timeout=6):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
@@ -1425,14 +1445,14 @@ def fetch_fred_series_json(series_id, api_key, start_date="2019-01-01", timeout=
 def _load_liquidity_data_cached(api_key):
     empty_s = pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     series_map = {
-        "walcl": ("WALCL", "2019-01-01"),            # 연준 총자산 (백만 달러, 주간)
-        "tga": ("WTREGEN", "2019-01-01"),            # 재무부 일반계정 (백만 달러, 주간)
-        "rrp": ("RRPONTSYD", "2019-01-01"),          # 역레포 (십억 달러, 일간)
-        "m2": ("M2SL", "2019-01-01"),                # 미국 M2 (십억 달러, 월간)
-        "m1": ("M1SL", "2019-01-01"),                # 미국 M1 (십억 달러, 월간)
-        "hy": ("BAMLH0A0HYM2", "2019-01-01"),        # 하이일드 스프레드 (%, 일간)
-        "nfci": ("NFCI", "2019-01-01"),              # 시카고 연은 금융환경지수 (주간)
-        "kr10y": ("IRLTLT01KRM156N", "2024-01-01"),  # 한국 10년물 국채금리 (%, 월간)
+        "walcl": ("WALCL", "2019-01-01"),
+        "tga": ("WTREGEN", "2019-01-01"),
+        "rrp": ("RRPONTSYD", "2019-01-01"),
+        "m2": ("M2SL", "2019-01-01"),
+        "m1": ("M1SL", "2019-01-01"),
+        "hy": ("BAMLH0A0HYM2", "2019-01-01"),
+        "nfci": ("NFCI", "2019-01-01"),
+        "kr10y": ("IRLTLT01KRM156N", "2024-01-01"),
     }
 
     def _fetch_sp500():
@@ -1514,6 +1534,222 @@ def load_liquidity_data(api_key):
             "errors": {},
         }
     return _load_liquidity_data_cached(api_key)
+
+# ==================== [탭 5 하단 전용] OpenDART 자동 공시 피드 ====================
+@st.cache_data(ttl=86400, show_spinner=False)
+def fetch_dart_corp_codes_cached(api_key):
+    if not api_key:
+        return {}, "API 키 미설정"
+    url = "https://opendart.fss.or.kr/api/corpCode.xml"
+    try:
+        res = requests.get(url, params={"crtfc_key": api_key}, timeout=15)
+        if res.status_code != 200:
+            return {}, f"HTTP {res.status_code}"
+        content = res.content
+        if not content.startswith(b"PK"):
+            err_text = content.decode("utf-8", errors="ignore")
+            msg = "인증키/응답 오류"
+            try:
+                root_err = ET.fromstring(err_text)
+                s = root_err.findtext("status")
+                m = root_err.findtext("message")
+                if m:
+                    msg = f"[{s}] {m}" if s else m
+            except Exception:
+                pass
+            return {}, msg.replace(api_key, "***")[:80]
+
+        mapping = {}
+        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+            xml_names = [n for n in zf.namelist() if n.lower().endswith(".xml")]
+            if not xml_names:
+                return {}, "고유번호 ZIP 내 XML 없음"
+            with zf.open(xml_names[0]) as xf:
+                root = ET.parse(xf).getroot()
+                for item in root.findall("list"):
+                    sc = (item.findtext("stock_code") or "").strip()
+                    cc = (item.findtext("corp_code") or "").strip()
+                    cn = (item.findtext("corp_name") or "").strip()
+                    if len(sc) == 6 and sc.isdigit() and cc:
+                        mapping[sc] = {"corp_code": cc, "corp_name": cn}
+        return mapping, None
+    except requests.exceptions.Timeout:
+        return {}, "고유번호 파일 다운로드 시간 초과"
+    except Exception as e:
+        return {}, str(e).replace(api_key, "***")[:60]
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def fetch_market_top10_cached(market="KOSPI"):
+    url = f"https://m.stock.naver.com/api/stocks/marketValue/{market}?page=1&pageSize=15"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    out = []
+    try:
+        res = requests.get(url, headers=headers, timeout=5)
+        if res.status_code == 200:
+            data = res.json()
+            stocks = data.get("stocks") or []
+            for s in stocks:
+                code = str(s.get("itemCode", "")).strip()
+                name = str(s.get("stockName", "")).strip()
+                if len(code) == 6 and code.isdigit() and name:
+                    out.append((name, code))
+    except Exception:
+        pass
+    return out
+
+def classify_dart_disclosure(title):
+    t = str(title or "")
+    t_up = t.upper()
+    if any(kw in t for kw in ("현금ㆍ현물배당", "현금·현물배당", "배당결정", "배당 결정", "주주명부폐쇄", "배당기준일")):
+        return "dividend"
+    if re.search(r"(?<![A-Za-z])IR(?![A-Za-z])", t_up) or any(
+        kw in t for kw in ("기업설명회", "설명회", "잠정실적", "결산실적", "매출액또는손익구조", "실적")
+    ):
+        return "ir"
+    if any(kw in t for kw in ("배당", "자기주식", "주주환원", "기업가치제고", "밸류업")):
+        return "dividend"
+    return None
+
+def build_dart_target_list(corp_map):
+    merged = {}
+
+    def _add(name, stock_code, group_label):
+        info = corp_map.get(stock_code)
+        if not info:
+            return False
+        cc = info["corp_code"]
+        if cc not in merged:
+            merged[cc] = {
+                "corp_code": cc,
+                "name": name or info["corp_name"],
+                "stock_code": stock_code,
+                "groups": [],
+            }
+        if group_label not in merged[cc]["groups"]:
+            merged[cc]["groups"].append(group_label)
+        return True
+
+    # 1) 관심종목 (우선주는 OpenDART 보통주 고유번호와 분리되어 있지 않아 보통주 기준으로 조회됨)
+    for name, sym in WATCHLIST_STOCKS.items():
+        code = sym.replace(".KS", "").replace(".KQ", "")
+        _add(name, code, "관심종목")
+
+    # 2) 수동 추가 기업
+    for name, code in EXTRA_DART_STOCKS:
+        _add(name, str(code).strip(), "관심종목")
+
+    # 3) 코스피·코스닥 시가총액 Top 10 (네이버 금융 기준 자동 조회)
+    top_notes = []
+    for market_code, group_label in (("KOSPI", "코스피 Top10"), ("KOSDAQ", "코스닥 Top10")):
+        raw_top = fetch_market_top10_cached(market_code)
+        if not raw_top:
+            top_notes.append(f"{group_label} 자동 조회 실패")
+            continue
+        added_cc = set()
+        for name, code in raw_top:
+            info = corp_map.get(code)
+            if not info:
+                continue
+            cc = info["corp_code"]
+            if cc in added_cc:
+                continue
+            _add(name, code, group_label)
+            added_cc.add(cc)
+            if len(added_cc) >= 10:
+                break
+
+    targets_tuple = tuple(
+        (v["corp_code"], v["name"], tuple(v["groups"]))
+        for v in merged.values()
+    )
+    return targets_tuple, top_notes
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_dart_feed_cached(api_key, targets_tuple, bgn_de, end_de):
+    if not api_key or not targets_tuple:
+        return [], []
+
+    url = "https://opendart.fss.or.kr/api/list.json"
+
+    def _fetch_one(corp_code, disp_name, groups_tuple, p_ty):
+        params = {
+            "crtfc_key": api_key,
+            "corp_code": corp_code,
+            "bgn_de": bgn_de,
+            "end_de": end_de,
+            "pblntf_ty": p_ty,
+            "page_count": 100,
+        }
+        try:
+            res = requests.get(url, params=params, timeout=6)
+            if res.status_code != 200:
+                return [], f"{disp_name}({p_ty}): HTTP {res.status_code}"
+            data = res.json()
+            status = str(data.get("status", ""))
+            if status == "013":  # 조회된 데이터 없음
+                return [], None
+            if status != "000":
+                msg = str(data.get("message", "응답 오류")).replace(api_key, "***")
+                return [], f"{disp_name}({p_ty}): [{status}] {msg[:40]}"
+            rows = []
+            for item in data.get("list") or []:
+                title = str(item.get("report_nm", "")).strip()
+                cat = classify_dart_disclosure(title)
+                if not cat:
+                    continue
+                rcp_no = str(item.get("rcept_no", "")).strip()
+                rcp_dt = str(item.get("rcept_dt", "")).strip()
+                if not rcp_no or len(rcp_dt) != 8:
+                    continue
+                rows.append({
+                    "rcept_no": rcp_no,
+                    "rcept_dt": rcp_dt,
+                    "corp_name": disp_name,
+                    "groups": list(groups_tuple),
+                    "cat": cat,
+                    "title": title,
+                    "url": f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcp_no}",
+                    "p_ty": "거래소공시" if p_ty == "I" else "주요사항",
+                })
+            return rows, None
+        except requests.exceptions.Timeout:
+            return [], f"{disp_name}({p_ty}): 시간 초과"
+        except Exception as e:
+            return [], f"{disp_name}({p_ty}): {str(e).replace(api_key, '***')[:40]}"
+
+    all_rows = []
+    errors = []
+    seen_rcp = set()
+    # 거래소공시(I: 공정공시·수시공시) + 주요사항보고서(B: 자기주식 등) 병렬 조회
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        futs = [
+            ex.submit(_fetch_one, cc, nm, grps, p_ty)
+            for cc, nm, grps in targets_tuple
+            for p_ty in ("I", "B")
+        ]
+        for fut in futs:
+            rows, err = fut.result()
+            if err:
+                errors.append(err)
+            for r in rows:
+                if r["rcept_no"] not in seen_rcp:
+                    seen_rcp.add(r["rcept_no"])
+                    all_rows.append(r)
+
+    all_rows.sort(key=lambda x: (x["rcept_dt"], x["rcept_no"]), reverse=True)
+    return all_rows, errors
+
+def load_dart_feed_bundle(api_key, today_kst):
+    if not api_key:
+        return {"rows": [], "targets": (), "corp_err": None, "top_notes": [], "errors": []}
+    corp_map, corp_err = fetch_dart_corp_codes_cached(api_key)
+    if corp_err or not corp_map:
+        return {"rows": [], "targets": (), "corp_err": corp_err or "고유번호 매핑 실패", "top_notes": [], "errors": []}
+    targets_tuple, top_notes = build_dart_target_list(corp_map)
+    bgn_de = (today_kst - timedelta(days=90)).strftime("%Y%m%d")
+    end_de = today_kst.strftime("%Y%m%d")
+    rows, errors = fetch_dart_feed_cached(api_key, targets_tuple, bgn_de, end_de)
+    return {"rows": rows, "targets": targets_tuple, "corp_err": None, "top_notes": top_notes, "errors": errors}
 
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
@@ -1724,7 +1960,6 @@ def build_etf_html_table(item_list, mobile_view=False):
     rows = fetch_etf_rows_cached(tuple(item_list))
     rows_html = []
     if mobile_view:
-        # 모바일: 종목명 · 현재가 · 전일 · 수익률(1M / 6M) · 보유
         for r in rows:
             safe_name = html.escape(str(r["name"]))
             rows_html.append(
@@ -1757,7 +1992,6 @@ def build_etf_html_table(item_list, mobile_view=False):
             "</table></div>"
         )
 
-    # PC: 전체 9열 테이블
     for r in rows:
         safe_name = html.escape(str(r["name"]))
         rows_html.append(
@@ -1885,7 +2119,6 @@ def get_row_val_from_df(df, row_names, col_idx):
 def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
     items = []
 
-    # 1) 미국 10년물 국채금리 (사용자 지정: <4.5 우호 / 4.5~5.0 중립 / >=5.0 경계)
     if tnx_val is not None and not pd.isna(tnx_val):
         st_code = "green" if tnx_val < 4.5 else ("yellow" if tnx_val < 5.0 else "red")
         items.append({
@@ -1906,7 +2139,6 @@ def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
             "note": "Yahoo Finance",
         })
 
-    # 2) 원/달러 환율 (<1,350 우호 / 1,350~1,450 중립 / >=1,450 경계)
     if usdkrw_val is not None and not pd.isna(usdkrw_val):
         st_code = "green" if usdkrw_val < 1350 else ("yellow" if usdkrw_val < 1450 else "red")
         items.append({
@@ -1927,7 +2159,6 @@ def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
             "note": "Yahoo Finance",
         })
 
-    # 3) 연준 순유동성 (4주 변화 기준)
     nl_s = liq.get("net_liq")
     if nl_s is not None and len(nl_s) >= 5 and isinstance(nl_s.index, pd.DatetimeIndex):
         nl_last = float(nl_s.iloc[-1])
@@ -1952,7 +2183,6 @@ def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
             "note": "FRED API 키 필요",
         })
 
-    # 4) 미국 M2 YoY (3~8% 건전 확장 / 0~3 또는 >8 중립 / <0 수축 경계)
     m2_s = liq.get("m2_yoy")
     if m2_s is not None and len(m2_s) >= 2 and isinstance(m2_s.index, pd.DatetimeIndex):
         m2_last = float(m2_s.iloc[-1])
@@ -1982,7 +2212,6 @@ def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
             "note": "FRED API 키 필요",
         })
 
-    # 5) M1 / M2 비율 (2020.05 정의 변경 이후 절대값 대신 3개월 변화 추세로 판정)
     mm_s = liq.get("m1_m2")
     if mm_s is not None and len(mm_s) >= 4 and isinstance(mm_s.index, pd.DatetimeIndex):
         mm_last = float(mm_s.iloc[-1])
@@ -2007,7 +2236,6 @@ def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
             "note": "FRED API 키 필요",
         })
 
-    # 6) 하이일드 스프레드 (<3.5% 안정 / 3.5~5.0% 주의 / >=5.0% 경계)
     hy_s = liq.get("hy")
     if hy_s is not None and len(hy_s) >= 2 and isinstance(hy_s.index, pd.DatetimeIndex):
         hy_last = float(hy_s.iloc[-1])
@@ -2032,7 +2260,6 @@ def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
             "note": "FRED API 키 필요",
         })
 
-    # 7) 시카고 연은 금융환경지수 (NFCI: <-0.20 완화 / -0.20~0.0 중립 / >0 긴축)
     nf_s = liq.get("nfci")
     if nf_s is not None and len(nf_s) >= 2 and isinstance(nf_s.index, pd.DatetimeIndex):
         nf_last = float(nf_s.iloc[-1])
@@ -2057,7 +2284,6 @@ def evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct):
             "note": "FRED API 키 필요",
         })
 
-    # 8) S&P 500 200일선 이격도 (>=+2% 우호 / ±2% 중립 / <=-2% 경계)
     sp_s = liq.get("sp500")
     if sp_s is not None and len(sp_s) >= 200 and isinstance(sp_s.index, pd.DatetimeIndex):
         sp_last = float(sp_s.iloc[-1])
@@ -2396,6 +2622,66 @@ def build_sched_card_html(ev):
         f"</div>"
     )
 
+def build_dart_feed_html(rows, mobile_view=False):
+    if mobile_view:
+        cards = []
+        for r in rows:
+            sec = SCHEDULE_SECTIONS["ir" if r["cat"] == "ir" else "dividend"]
+            cat_label = "IR·실적" if r["cat"] == "ir" else "배당·환원"
+            dt_fmt = f"{r['rcept_dt'][2:4]}.{r['rcept_dt'][4:6]}.{r['rcept_dt'][6:8]}"
+            grp_tags = "".join(f"<span class='dart-grp-tag'>{html.escape(g)}</span>" for g in r["groups"])
+            safe_corp = html.escape(r["corp_name"])
+            safe_title = html.escape(r["title"])
+            safe_url = html.escape(r["url"], quote=True)
+            cards.append(
+                f"<div class='dart-mob-card' style='border-left-color:{sec['color']};'>"
+                f"<div class='dart-mob-top'>"
+                f"<span class='sched-cat-badge' style='background-color:{sec['bg']}; color:{sec['color']}; border:1px solid {sec['border']};'>"
+                f"{sec['icon']} {cat_label}</span>"
+                f"<span class='dart-mob-date'>{dt_fmt} · {html.escape(r['p_ty'])}</span>"
+                f"</div>"
+                f"<div class='dart-mob-corp'>{safe_corp}{grp_tags}</div>"
+                f"<div class='dart-mob-title'><a class='dart-link' href='{safe_url}' target='_blank' rel='noopener noreferrer'>{safe_title} ↗</a></div>"
+                f"</div>"
+            )
+        return "".join(cards)
+
+    tr_list = []
+    for r in rows:
+        sec = SCHEDULE_SECTIONS["ir" if r["cat"] == "ir" else "dividend"]
+        cat_label = "IR·실적" if r["cat"] == "ir" else "배당·환원"
+        dt_fmt = f"{r['rcept_dt'][2:4]}.{r['rcept_dt'][4:6]}.{r['rcept_dt'][6:8]}"
+        grp_tags = "".join(f"<span class='dart-grp-tag'>{html.escape(g)}</span>" for g in r["groups"])
+        safe_corp = html.escape(r["corp_name"])
+        safe_title = html.escape(r["title"])
+        safe_url = html.escape(r["url"], quote=True)
+        badge_html = (
+            f"<span class='sched-cat-badge' style='background-color:{sec['bg']}; color:{sec['color']}; border:1px solid {sec['border']};'>"
+            f"{sec['icon']} {cat_label}</span>"
+        )
+        tr_list.append(
+            f"<tr>"
+            f"<td class='col-code'>{dt_fmt}</td>"
+            f"<td class='col-name'>{safe_corp}{grp_tags}</td>"
+            f"<td>{badge_html}</td>"
+            f"<td class='col-code'>{html.escape(r['p_ty'])}</td>"
+            f"<td class='col-title'><a class='dart-link' href='{safe_url}' target='_blank' rel='noopener noreferrer'>{safe_title} ↗</a></td>"
+            f"</tr>"
+        )
+    return (
+        "<div class='etf-table-wrap'>"
+        "<table class='etf-table dart-table'>"
+        "<thead><tr>"
+        "<th>접수일</th>"
+        "<th style='text-align:left; padding-left:12px;'>종목 (그룹)</th>"
+        "<th>분류</th>"
+        "<th>공시구분</th>"
+        "<th style='text-align:left; padding-left:10px;'>공시 제목 (클릭 시 DART 원문)</th>"
+        "</tr></thead>"
+        f"<tbody>{''.join(tr_list)}</tbody>"
+        "</table></div>"
+    )
+
 # ==================== 메인 대시보드 (5분마다 자동 갱신) ====================
 @st.fragment(run_every="5m")
 def show_dashboard(mobile_view=False):
@@ -2457,7 +2743,6 @@ def show_dashboard(mobile_view=False):
         MOB_H_FLOW = 152
         MOB_H_CARD = 144
 
-        # --- 국내시장 ---
         with st.container(border=True, key="group_kr"):
             st.markdown("<div class='pill-badge pill-kr'>🇰🇷 국내시장 (Korea Market & FX)</div>", unsafe_allow_html=True)
             if mobile_view:
@@ -2501,7 +2786,6 @@ def show_dashboard(mobile_view=False):
                         st.metric(kr10y_title, kr10y_val_str, kr10y_delta_str)
                         st.caption(f"KR 10Y Treasury  \n{kr10y_src}")
 
-        # --- 미국시장 ---
         with st.container(border=True, key="group_us"):
             st.markdown("<div class='pill-badge pill-us'>🇺🇸 미국시장 (US Market & Yield)</div>", unsafe_allow_html=True)
             if mobile_view:
@@ -2544,7 +2828,6 @@ def show_dashboard(mobile_view=False):
                         st.metric("미국 10년물 국채금리 (%)", f"{tnx_val:,.2f}%" if tnx_val is not None else "데이터 없음", f"{tnx_diff:+.2f}%p" if tnx_diff is not None else None)
                         st.caption("US 10Y Treasury Yield  \nYahoo Finance")
 
-        # --- 코인 및 금 ---
         with st.container(border=True, key="group_alt"):
             st.markdown("<div class='pill-badge pill-alt'>🪙 코인 및 금 (Crypto & Gold)</div>", unsafe_allow_html=True)
             if mobile_view:
@@ -2587,7 +2870,6 @@ def show_dashboard(mobile_view=False):
                         st.metric("금 선물 (Gold)", f"${gold_val:,.2f}" if gold_val is not None else "데이터 없음", f"{gold_pct:+.2f}%" if gold_pct is not None else None)
                         st.caption("COMEX Gold Futures (oz)  \nYahoo Finance")
 
-        # --- 글로벌 유동성 (FRED 공식 API · 병렬 조회) ---
         liq_periods = ["1년", "3년", "5년"]
         liq_modes = ["하이일드 스프레드 vs M2 YoY", "M1/M2 비율 vs 금융환경지수(NFCI)"]
         liq_p_idx = liq_periods.index(st.session_state["state_liq_period"])
@@ -3355,7 +3637,7 @@ def show_dashboard(mobile_view=False):
                     with st.container(border=True, height=BOT_BOX_HEIGHT, key="sub_card_box_fin"):
                         _render_financials_box()
 
-    # ==================== [시트 4] 투자 인사이트 (신호등 + 하워드 막스 사이클 + 3분할 메모) ====================
+    # ==================== [시트 4] 투자 인사이트 ====================
     with tab4:
         sig_items = evaluate_traffic_lights(liq, tnx_val, tnx_diff, usdkrw_val, usdkrw_pct)
         cnt_g = sum(1 for it in sig_items if it["status"] == "green")
@@ -3520,7 +3802,7 @@ def show_dashboard(mobile_view=False):
                         unsafe_allow_html=True,
                     )
 
-    # ==================== [시트 5] 주요 일정 (지표 · 금리 · 기업 IR · 배당) ====================
+    # ==================== [시트 5] 주요 일정 + OpenDART 자동 공시 피드 ====================
     with tab5:
         all_events = parse_schedule_events(SCHEDULE_EVENTS, today_kst)
         filter_opts = ["전체", "중요지표", "금리결정", "기업 IR", "배당"]
@@ -3601,7 +3883,7 @@ def show_dashboard(mobile_view=False):
                     f"다음: {nxt_dday} ({nxt_md} {SCHEDULE_SECTIONS[nxt['section']]['short']})</span>"
                 )
             st.markdown(f"<div class='sched-summary-bar'>{''.join(legend_pills)}</div>", unsafe_allow_html=True)
-            st.caption("※ **`예시`** 배지 항목은 화면 구성용 기본 일정입니다. 공식 발표·공시 확인 후 `SCHEDULE_EVENTS`에서 날짜를 수정하고 `\"확정\"`으로 변경해 주세요.")
+            st.caption("※ **`예시`** 배지 항목은 화면 구성용 기본 일정입니다. 아래 자동 공시 피드에서 실제 날짜를 확인한 뒤 `SCHEDULE_EVENTS`를 수정하고 `\"확정\"`으로 변경해 주세요.")
 
             if picked_filter == "전체":
                 shown_events = base_events
@@ -3646,7 +3928,116 @@ def show_dashboard(mobile_view=False):
                     f"**4) 수정 위치:** `app.py` 상단 `SCHEDULE_EVENTS` 리스트에 딕셔너리 한 줄을 추가/수정하고 `status`를 `\"확정\"`, `\"예상\"`, `\"예시\"` 중 하나로 입력하시면 됩니다. (`url`에 링크를 넣으면 카드 하단에 바로가기 버튼이 자동으로 표시됩니다.)"
                 )
 
+        # --- 하단: OpenDART 자동 공시 피드 ---
+        dart_api_key = get_opendart_api_key()
+        with st.container(border=True, key="group_dart"):
+            st.markdown(
+                "<div class='pill-badge pill-dart'>📡 자동 공시 피드 (OpenDART · IR · 실적 · 배당)</div>",
+                unsafe_allow_html=True,
+            )
+
+            if not dart_api_key:
+                st.info(
+                    "**OpenDART 인증키가 아직 등록되지 않았습니다.**  \n"
+                    "1) [opendart.fss.or.kr](https://opendart.fss.or.kr) 회원가입 후 **오픈API 이용신청**으로 인증키 발급  \n"
+                    "2) Streamlit Cloud 우측 하단 **`Manage app` → `⋮` → `Settings` → `Secrets`**에 "
+                    "`OPENDART_API_KEY = \"발급받은_인증키\"` 추가 후 저장"
+                )
+            else:
+                dart_bundle = load_dart_feed_bundle(dart_api_key, today_kst)
+                if dart_bundle["corp_err"]:
+                    st.warning(f"OpenDART 고유번호 목록 조회 실패: {dart_bundle['corp_err']}")
+                else:
+                    if dart_bundle["top_notes"]:
+                        st.caption(f"※ {', '.join(dart_bundle['top_notes'])} — 관심종목 기준으로만 조회합니다.")
+                    if dart_bundle["errors"]:
+                        err_sample = ", ".join(dart_bundle["errors"][:3])
+                        more = f" 외 {len(dart_bundle['errors']) - 3}건" if len(dart_bundle["errors"]) > 3 else ""
+                        st.warning(f"일부 기업 공시 조회 오류: {err_sample}{more}")
+
+                    cat_opts = ["전체", "IR·실적", "배당·환원"]
+                    grp_opts = ["전체", "관심종목", "코스피 Top10", "코스닥 Top10"]
+                    day_opts = ["30일", "60일", "90일"]
+
+                    c_idx = cat_opts.index(st.session_state["state_dart_cat"])
+                    g_idx = grp_opts.index(st.session_state["state_dart_grp"])
+                    d_idx = day_opts.index(st.session_state["state_dart_days"])
+
+                    if mobile_view:
+                        with st.container(key="mob_2col_dart_c1"):
+                            dc1, dc2 = st.columns(2)
+                            with dc1:
+                                dart_cat = st.selectbox(
+                                    "분류", cat_opts, index=c_idx, label_visibility="collapsed",
+                                    key="tab5_dart_cat_mob", on_change=_sync_state,
+                                    args=("tab5_dart_cat_mob", "state_dart_cat"),
+                                )
+                            with dc2:
+                                dart_days = st.selectbox(
+                                    "기간", day_opts, index=d_idx, label_visibility="collapsed",
+                                    key="tab5_dart_days_mob", on_change=_sync_state,
+                                    args=("tab5_dart_days_mob", "state_dart_days"),
+                                )
+                        dart_grp = st.selectbox(
+                            "그룹", grp_opts, index=g_idx, label_visibility="collapsed",
+                            key="tab5_dart_grp_mob", on_change=_sync_state,
+                            args=("tab5_dart_grp_mob", "state_dart_grp"),
+                        )
+                    else:
+                        dc1, dc2, dc3 = st.columns([1.6, 2.2, 1.0], vertical_alignment="center")
+                        with dc1:
+                            dart_cat = st.radio(
+                                "분류", cat_opts, index=c_idx, horizontal=True, label_visibility="collapsed",
+                                key="tab5_dart_cat_pc", on_change=_sync_state,
+                                args=("tab5_dart_cat_pc", "state_dart_cat"),
+                            )
+                        with dc2:
+                            dart_grp = st.radio(
+                                "그룹", grp_opts, index=g_idx, horizontal=True, label_visibility="collapsed",
+                                key="tab5_dart_grp_pc", on_change=_sync_state,
+                                args=("tab5_dart_grp_pc", "state_dart_grp"),
+                            )
+                        with dc3:
+                            dart_days = st.selectbox(
+                                "기간", day_opts, index=d_idx, label_visibility="collapsed",
+                                key="tab5_dart_days_pc", on_change=_sync_state,
+                                args=("tab5_dart_days_pc", "state_dart_days"),
+                            )
+
+                    days_num = {"30일": 30, "60일": 60, "90일": 90}[dart_days]
+                    min_dt_str = (today_kst - timedelta(days=days_num)).strftime("%Y%m%d")
+
+                    filtered = [r for r in dart_bundle["rows"] if r["rcept_dt"] >= min_dt_str]
+                    if dart_cat == "IR·실적":
+                        filtered = [r for r in filtered if r["cat"] == "ir"]
+                    elif dart_cat == "배당·환원":
+                        filtered = [r for r in filtered if r["cat"] == "dividend"]
+                    if dart_grp != "전체":
+                        filtered = [r for r in filtered if dart_grp in r["groups"]]
+
+                    st.caption(
+                        f"모니터링 기업 **{len(dart_bundle['targets'])}개사** · 최근 {dart_days} 조건 일치 **{len(filtered)}건** "
+                        f"(공시 1시간 캐시 · 우선주는 보통주 공시에 통합 표시 · 제목 클릭 시 DART 원문 이동)"
+                    )
+
+                    if not filtered:
+                        st.info("선택한 기간·분류 조건에 해당하는 IR·실적·배당 공시가 없습니다. 조회 기간을 `90일`로 넓혀 확인해 보세요.")
+                    else:
+                        st.markdown(build_dart_feed_html(filtered[:40], mobile_view=mobile_view), unsafe_allow_html=True)
+                        if len(filtered) > 40:
+                            st.caption(f"※ 최신 40건만 표시 중입니다 (전체 {len(filtered)}건).")
+
+                    with st.expander(f"🔎 현재 모니터링 중인 기업 목록 ({len(dart_bundle['targets'])}개사)", expanded=False):
+                        grp_view = {"관심종목": [], "코스피 Top10": [], "코스닥 Top10": []}
+                        for _, nm, grps in dart_bundle["targets"]:
+                            for g in grps:
+                                if g in grp_view:
+                                    grp_view[g].append(nm)
+                        for g_label, names in grp_view.items():
+                            st.markdown(f"**{g_label} ({len(names)}):** " + (", ".join(names) if names else "-"))
+
 show_dashboard(mobile_view=is_mobile)
+
 
 
 
