@@ -1540,27 +1540,10 @@ def load_liquidity_data(api_key):
 def fetch_dart_corp_codes_cached(api_key):
     if not api_key:
         return {}, "API 키 미설정"
-    url = "https://opendart.fss.or.kr/api/corpCode.xml"
-    try:
-        res = requests.get(url, params={"crtfc_key": api_key}, timeout=15)
-        if res.status_code != 200:
-            return {}, f"HTTP {res.status_code}"
-        content = res.content
-        if not content.startswith(b"PK"):
-            err_text = content.decode("utf-8", errors="ignore")
-            msg = "인증키/응답 오류"
-            try:
-                root_err = ET.fromstring(err_text)
-                s = root_err.findtext("status")
-                m = root_err.findtext("message")
-                if m:
-                    msg = f"[{s}] {m}" if s else m
-            except Exception:
-                pass
-            return {}, msg.replace(api_key, "***")[:80]
 
+    def _parse_zip_bytes(raw_bytes):
         mapping = {}
-        with zipfile.ZipFile(io.BytesIO(content)) as zf:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
             xml_names = [n for n in zf.namelist() if n.lower().endswith(".xml")]
             if not xml_names:
                 return {}, "고유번호 ZIP 내 XML 없음"
@@ -1573,10 +1556,62 @@ def fetch_dart_corp_codes_cached(api_key):
                     if len(sc) == 6 and sc.isdigit() and cc:
                         mapping[sc] = {"corp_code": cc, "corp_name": cn}
         return mapping, None
-    except requests.exceptions.Timeout:
-        return {}, "고유번호 파일 다운로드 시간 초과"
-    except Exception as e:
-        return {}, str(e).replace(api_key, "***")[:60]
+
+    # 1) 저장소에 수동 업로드한 ZIP 파일이 있으면 다운로드 없이 우선 사용
+    for local_path in ("assets/corpCode.zip", "corpCode.zip"):
+        if os.path.exists(local_path):
+            try:
+                with open(local_path, "rb") as f:
+                    raw = f.read()
+                if raw.startswith(b"PK"):
+                    return _parse_zip_bytes(raw)
+                return {}, f"로컬 파일({local_path})이 올바른 ZIP이 아닙니다"
+            except Exception as e:
+                return {}, f"로컬 파일({local_path}) 읽기 오류: {str(e)[:50]}"
+
+    # 2) OpenDART 서버에서 직접 다운로드 (헤더 추가 + 연결 10초 / 수신 45초 + 1회 재시도)
+    url = "https://opendart.fss.or.kr/api/corpCode.xml"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "*/*",
+    }
+    last_err = "알 수 없는 오류"
+    for _ in range(2):
+        try:
+            res = requests.get(
+                url,
+                params={"crtfc_key": api_key},
+                headers=headers,
+                timeout=(10, 45),
+            )
+            if res.status_code != 200:
+                last_err = f"HTTP {res.status_code}"
+                continue
+            content = res.content
+            if not content.startswith(b"PK"):
+                err_text = content.decode("utf-8", errors="ignore")
+                msg = "인증키/응답 오류"
+                try:
+                    root_err = ET.fromstring(err_text)
+                    s = root_err.findtext("status")
+                    m = root_err.findtext("message")
+                    if m:
+                        msg = f"[{s}] {m}" if s else m
+                except Exception:
+                    pass
+                return {}, msg.replace(api_key, "***")[:80]
+            return _parse_zip_bytes(content)
+        except requests.exceptions.ConnectTimeout:
+            last_err = "연결 시간 초과 (해외 서버 접속 지연 또는 차단 가능)"
+        except requests.exceptions.ReadTimeout:
+            last_err = "파일 수신 시간 초과 (45초 초과)"
+        except Exception as e:
+            last_err = str(e).replace(api_key, "***")[:60]
+
+    return {}, last_err
 
 @st.cache_data(ttl=86400, show_spinner=False)
 def fetch_market_top10_cached(market="KOSPI"):
@@ -1670,6 +1705,12 @@ def fetch_dart_feed_cached(api_key, targets_tuple, bgn_de, end_de):
         return [], []
 
     url = "https://opendart.fss.or.kr/api/list.json"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+    }
 
     def _fetch_one(corp_code, disp_name, groups_tuple, p_ty):
         params = {
@@ -1681,7 +1722,7 @@ def fetch_dart_feed_cached(api_key, targets_tuple, bgn_de, end_de):
             "page_count": 100,
         }
         try:
-            res = requests.get(url, params=params, timeout=6)
+            res = requests.get(url, params=params, headers=headers, timeout=(10, 15))
             if res.status_code != 200:
                 return [], f"{disp_name}({p_ty}): HTTP {res.status_code}"
             data = res.json()
@@ -1712,8 +1753,10 @@ def fetch_dart_feed_cached(api_key, targets_tuple, bgn_de, end_de):
                     "p_ty": "거래소공시" if p_ty == "I" else "주요사항",
                 })
             return rows, None
-        except requests.exceptions.Timeout:
-            return [], f"{disp_name}({p_ty}): 시간 초과"
+        except requests.exceptions.ConnectTimeout:
+            return [], f"{disp_name}({p_ty}): 연결 시간 초과"
+        except requests.exceptions.ReadTimeout:
+            return [], f"{disp_name}({p_ty}): 응답 시간 초과"
         except Exception as e:
             return [], f"{disp_name}({p_ty}): {str(e).replace(api_key, '***')[:40]}"
 
@@ -4037,6 +4080,7 @@ def show_dashboard(mobile_view=False):
                             st.markdown(f"**{g_label} ({len(names)}):** " + (", ".join(names) if names else "-"))
 
 show_dashboard(mobile_view=is_mobile)
+
 
 
 
