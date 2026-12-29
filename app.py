@@ -4042,16 +4042,6 @@ def show_dashboard(mobile_view=False):
                 )
             else:
                 dart_bundle = load_dart_feed_bundle(dart_feed_path)
-
-            if not dart_api_key:
-                st.info(
-                    "**OpenDART 인증키가 아직 등록되지 않았습니다.**  \n"
-                    "1) [opendart.fss.or.kr](https://opendart.fss.or.kr) 회원가입 후 **오픈API 이용신청**으로 인증키 발급  \n"
-                    "2) Streamlit Cloud 우측 하단 **`Manage app` → `⋮` → `Settings` → `Secrets`**에 "
-                    "`OPENDART_API_KEY = \"발급받은_인증키\"` 추가 후 저장"
-                )
-            else:
-                dart_bundle = load_dart_feed_bundle(dart_api_key, today_kst)
                 if dart_bundle["corp_err"]:
                     st.warning(f"OpenDART 고유번호 목록 조회 실패: {dart_bundle['corp_err']}")
                 else:
