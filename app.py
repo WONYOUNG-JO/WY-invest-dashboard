@@ -1,5 +1,6 @@
 import html
 import io
+import json
 import math
 import os
 import re
@@ -1781,17 +1782,71 @@ def fetch_dart_feed_cached(api_key, targets_tuple, bgn_de, end_de):
     all_rows.sort(key=lambda x: (x["rcept_dt"], x["rcept_no"]), reverse=True)
     return all_rows, errors
 
-def load_dart_feed_bundle(api_key, today_kst):
-    if not api_key:
-        return {"rows": [], "targets": (), "corp_err": None, "top_notes": [], "errors": []}
-    corp_map, corp_err = fetch_dart_corp_codes_cached(api_key)
-    if corp_err or not corp_map:
-        return {"rows": [], "targets": (), "corp_err": corp_err or "고유번호 매핑 실패", "top_notes": [], "errors": []}
-    targets_tuple, top_notes = build_dart_target_list(corp_map)
-    bgn_de = (today_kst - timedelta(days=90)).strftime("%Y%m%d")
-    end_de = today_kst.strftime("%Y%m%d")
-    rows, errors = fetch_dart_feed_cached(api_key, targets_tuple, bgn_de, end_de)
-    return {"rows": rows, "targets": targets_tuple, "corp_err": None, "top_notes": top_notes, "errors": errors}
+@st.cache_data(ttl=300, show_spinner=False)
+def _read_dart_json_cached(feed_path, file_mtime):
+    try:
+        with open(feed_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        targets = tuple(
+            (t["corp_code"], t["name"], tuple(t.get("groups", [])))
+            for t in data.get("targets", [])
+        )
+        return {
+            "rows": data.get("rows", []),
+            "targets": targets,
+            "corp_err": None,
+            "top_notes": data.get("top_notes", []),
+            "errors": data.get("errors", []),
+            "updated_at": data.get("updated_at", "-"),
+        }
+    except Exception as e:
+        return {
+            "rows": [],
+            "targets": (),
+            "corp_err": f"JSON 읽기 오류: {str(e)[:60]}",
+            "top_notes": [],
+            "errors": [],
+            "updated_at": "-",
+        }
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _read_dart_json_cached(feed_path, file_mtime):
+    try:
+        with open(feed_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        targets = tuple(
+            (t["corp_code"], t["name"], tuple(t.get("groups", [])))
+            for t in data.get("targets", [])
+        )
+        return {
+            "rows": data.get("rows", []),
+            "targets": targets,
+            "corp_err": None,
+            "top_notes": data.get("top_notes", []),
+            "errors": data.get("errors", []),
+            "updated_at": data.get("updated_at", "-"),
+        }
+    except Exception as e:
+        return {
+            "rows": [],
+            "targets": (),
+            "corp_err": f"JSON 읽기 오류: {str(e)[:60]}",
+            "top_notes": [],
+            "errors": [],
+            "updated_at": "-",
+        }
+
+def load_dart_feed_bundle(feed_path="assets/dart_feed.json"):
+    if not os.path.exists(feed_path):
+        return {
+            "rows": [],
+            "targets": (),
+            "corp_err": "assets/dart_feed.json 파일이 없습니다.",
+            "top_notes": [],
+            "errors": [],
+            "updated_at": "-",
+        }
+    return _read_dart_json_cached(feed_path, os.path.getmtime(feed_path))
 
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
@@ -3971,12 +4026,22 @@ def show_dashboard(mobile_view=False):
                 )
 
         # --- 하단: OpenDART 자동 공시 피드 ---
-        dart_api_key = get_opendart_api_key()
+                # --- 하단: OpenDART 자동 공시 피드 (GitHub Actions JSON 기반) ---
+        dart_feed_path = "assets/dart_feed.json"
         with st.container(border=True, key="group_dart"):
             st.markdown(
                 "<div class='pill-badge pill-dart'>📡 자동 공시 피드 (OpenDART · IR · 실적 · 배당)</div>",
                 unsafe_allow_html=True,
             )
+
+            if not os.path.exists(dart_feed_path):
+                st.info(
+                    "**자동 공시 데이터(`assets/dart_feed.json`)가 아직 생성되지 않았습니다.**  \n"
+                    "GitHub **`Settings → Secrets → Actions`**에 `OPENDART_API_KEY` 등록 후 "
+                    "**`Actions → Update OpenDART Feed → Run workflow`**를 한 번 실행해 주세요."
+                )
+            else:
+                dart_bundle = load_dart_feed_bundle(dart_feed_path)
 
             if not dart_api_key:
                 st.info(
