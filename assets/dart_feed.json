@@ -1,0 +1,1490 @@
+{
+  "updated_at": "2026-12-29 15:04 KST",
+  "targets": [
+    {
+      "corp_code": "00126380",
+      "name": "삼성전자",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00101628",
+      "name": "경방",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00159023",
+      "name": "SK텔레콤",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00105952",
+      "name": "LS",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00413046",
+      "name": "셀트리온",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00106623",
+      "name": "현대위아",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00126371",
+      "name": "삼성전기",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00164779",
+      "name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "01596425",
+      "name": "SK스퀘어",
+      "groups": [
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "01515323",
+      "name": "LG에너지솔루션",
+      "groups": [
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00877059",
+      "name": "삼성바이오로직스",
+      "groups": [
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00164742",
+      "name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00126256",
+      "name": "삼성생명",
+      "groups": [
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00688996",
+      "name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00989619",
+      "name": "알테오젠",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "01160363",
+      "name": "에코프로비엠",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "01261644",
+      "name": "레인보우로보틱스",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "00536541",
+      "name": "에코프로",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "00252135",
+      "name": "주성엔지니어링",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "00128546",
+      "name": "삼천당제약",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "01327746",
+      "name": "보로노이",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "00946030",
+      "name": "로보티즈",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "00298270",
+      "name": "안랩",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    },
+    {
+      "corp_code": "00369657",
+      "name": "리노공업",
+      "groups": [
+        "코스닥 Top10"
+      ]
+    }
+  ],
+  "top_notes": [],
+  "errors": [],
+  "rows": [
+    {
+      "rcept_no": "20261224800215",
+      "rcept_dt": "20261224",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261224800215",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216901102",
+      "rcept_dt": "20261216",
+      "corp_name": "레인보우로보틱스",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216901102",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216900604",
+      "rcept_dt": "20261216",
+      "corp_name": "에코프로비엠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216900604",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216900393",
+      "rcept_dt": "20261216",
+      "corp_name": "리노공업",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216900393",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216900225",
+      "rcept_dt": "20261216",
+      "corp_name": "에코프로",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216900225",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216900194",
+      "rcept_dt": "20261216",
+      "corp_name": "로보티즈",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216900194",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216801835",
+      "rcept_dt": "20261216",
+      "corp_name": "삼성생명",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216801835",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216801788",
+      "rcept_dt": "20261216",
+      "corp_name": "삼성생명",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "기타경영사항(자율공시)              (배당기준일 변경 안내)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216801788",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216801469",
+      "rcept_dt": "20261216",
+      "corp_name": "삼성바이오로직스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216801469",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216800539",
+      "rcept_dt": "20261216",
+      "corp_name": "삼성전기",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216800539",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216800232",
+      "rcept_dt": "20261216",
+      "corp_name": "LG에너지솔루션",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216800232",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261216000274",
+      "rcept_dt": "20261216",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식취득신탁계약해지결정)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216000274",
+      "p_ty": "주요사항"
+    },
+    {
+      "rcept_no": "20261215900543",
+      "rcept_dt": "20261215",
+      "corp_name": "안랩",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "기타경영사항(자율공시)              (정관변경에 따른 배당기준일 안내)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215900543",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261215900527",
+      "rcept_dt": "20261215",
+      "corp_name": "안랩",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215900527",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261215801234",
+      "rcept_dt": "20261215",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "기타경영사항(자율공시)              (배당기준일 변경 안내)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215801234",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261215801205",
+      "rcept_dt": "20261215",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215801205",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261215801156",
+      "rcept_dt": "20261215",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215801156",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261215800417",
+      "rcept_dt": "20261215",
+      "corp_name": "현대위아",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "기타경영사항(자율공시)              (배당기준일 안내)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215800417",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261215800416",
+      "rcept_dt": "20261215",
+      "corp_name": "현대위아",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215800416",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261214900848",
+      "rcept_dt": "20261214",
+      "corp_name": "삼천당제약",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261214900848",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261214900836",
+      "rcept_dt": "20261214",
+      "corp_name": "삼천당제약",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261214900836",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261214900139",
+      "rcept_dt": "20261214",
+      "corp_name": "보로노이",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261214900139",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261211801258",
+      "rcept_dt": "20261211",
+      "corp_name": "LS",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261211801258",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261210801005",
+      "rcept_dt": "20261210",
+      "corp_name": "SK스퀘어",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식처분결정)(자회사의 주요경영사항)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261210801005",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261210800670",
+      "rcept_dt": "20261210",
+      "corp_name": "현대위아",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "[첨부정정]연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261210800670",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261210000762",
+      "rcept_dt": "20261210",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식처분결정)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261210000762",
+      "p_ty": "주요사항"
+    },
+    {
+      "rcept_no": "20261209900708",
+      "rcept_dt": "20261209",
+      "corp_name": "주성엔지니어링",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261209900708",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261209800372",
+      "rcept_dt": "20261209",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261209800372",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261201800598",
+      "rcept_dt": "20261201",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201800598",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261125800766",
+      "rcept_dt": "20261125",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "기업가치제고계획(자율공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261125800766",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261124900662",
+      "rcept_dt": "20261124",
+      "corp_name": "주성엔지니어링",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261124900662",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261124900658",
+      "rcept_dt": "20261124",
+      "corp_name": "주성엔지니어링",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261124900658",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261120900936",
+      "rcept_dt": "20261120",
+      "corp_name": "보로노이",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261120900936",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261119800476",
+      "rcept_dt": "20261119",
+      "corp_name": "LG에너지솔루션",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "기업가치제고계획예고(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261119800476",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261116902127",
+      "rcept_dt": "20261116",
+      "corp_name": "에코프로비엠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261116902127",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261113801115",
+      "rcept_dt": "20261113",
+      "corp_name": "삼성전자",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261113801115",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261112800352",
+      "rcept_dt": "20261112",
+      "corp_name": "삼성생명",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261112800352",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261111800696",
+      "rcept_dt": "20261111",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]연결재무제표기준영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261111800696",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261111800585",
+      "rcept_dt": "20261111",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]연결재무제표기준영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261111800585",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261111800559",
+      "rcept_dt": "20261111",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261111800559",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261105900298",
+      "rcept_dt": "20261105",
+      "corp_name": "에코프로",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261105900298",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261105900135",
+      "rcept_dt": "20261105",
+      "corp_name": "에코프로비엠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261105900135",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261105900114",
+      "rcept_dt": "20261105",
+      "corp_name": "에코프로비엠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261105900114",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261104900314",
+      "rcept_dt": "20261104",
+      "corp_name": "주성엔지니어링",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261104900314",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261104800225",
+      "rcept_dt": "20261104",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261104800225",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261104800085",
+      "rcept_dt": "20261104",
+      "corp_name": "SK텔레콤",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261104800085",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261104800081",
+      "rcept_dt": "20261104",
+      "corp_name": "SK텔레콤",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261104800081",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261103900196",
+      "rcept_dt": "20261103",
+      "corp_name": "알테오젠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261103900196",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261103800087",
+      "rcept_dt": "20261103",
+      "corp_name": "LG에너지솔루션",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261103800087",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261102800520",
+      "rcept_dt": "20261102",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261102800520",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261030800679",
+      "rcept_dt": "20261030",
+      "corp_name": "현대위아",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261030800679",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800802",
+      "rcept_dt": "20261029",
+      "corp_name": "SK텔레콤",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800802",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800795",
+      "rcept_dt": "20261029",
+      "corp_name": "SK텔레콤",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800795",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800391",
+      "rcept_dt": "20261029",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800391",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800387",
+      "rcept_dt": "20261029",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800387",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800350",
+      "rcept_dt": "20261029",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800350",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800346",
+      "rcept_dt": "20261029",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)(자회사의 주요경영사항)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800346",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800345",
+      "rcept_dt": "20261029",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800345",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800269",
+      "rcept_dt": "20261029",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800269",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800264",
+      "rcept_dt": "20261029",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800264",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800240",
+      "rcept_dt": "20261029",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]영업실적등에대한전망(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800240",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800228",
+      "rcept_dt": "20261029",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800228",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800101",
+      "rcept_dt": "20261029",
+      "corp_name": "삼성전자",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800101",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800099",
+      "rcept_dt": "20261029",
+      "corp_name": "삼성전자",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800099",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029800087",
+      "rcept_dt": "20261029",
+      "corp_name": "삼성전자",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029800087",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261029000539",
+      "rcept_dt": "20261029",
+      "corp_name": "삼성전자",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식처분결정)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029000539",
+      "p_ty": "주요사항"
+    },
+    {
+      "rcept_no": "20261029000247",
+      "rcept_dt": "20261029",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식처분결정)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261029000247",
+      "p_ty": "주요사항"
+    },
+    {
+      "rcept_no": "20261028900061",
+      "rcept_dt": "20261028",
+      "corp_name": "안랩",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028900061",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028900060",
+      "rcept_dt": "20261028",
+      "corp_name": "안랩",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028900060",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800567",
+      "rcept_dt": "20261028",
+      "corp_name": "삼성생명",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800567",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800169",
+      "rcept_dt": "20261028",
+      "corp_name": "삼성전기",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800169",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800090",
+      "rcept_dt": "20261028",
+      "corp_name": "SK텔레콤",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800090",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800052",
+      "rcept_dt": "20261028",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800052",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800051",
+      "rcept_dt": "20261028",
+      "corp_name": "SK스퀘어",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식취득결정)(자회사의 주요경영사항)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800051",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800049",
+      "rcept_dt": "20261028",
+      "corp_name": "SK스퀘어",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정(자회사의 주요경영사항)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800049",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800048",
+      "rcept_dt": "20261028",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800048",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800046",
+      "rcept_dt": "20261028",
+      "corp_name": "SK스퀘어",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당결정(자회사의 주요경영사항)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800046",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800045",
+      "rcept_dt": "20261028",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800045",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028800036",
+      "rcept_dt": "20261028",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028800036",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261028000014",
+      "rcept_dt": "20261028",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식취득결정)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261028000014",
+      "p_ty": "주요사항"
+    },
+    {
+      "rcept_no": "20261027800373",
+      "rcept_dt": "20261027",
+      "corp_name": "현대위아",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261027800373",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261027800359",
+      "rcept_dt": "20261027",
+      "corp_name": "현대위아",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "결산실적공시예고(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261027800359",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261027800047",
+      "rcept_dt": "20261027",
+      "corp_name": "셀트리온",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261027800047",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261026000084",
+      "rcept_dt": "20261026",
+      "corp_name": "셀트리온",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식취득결정)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261026000084",
+      "p_ty": "주요사항"
+    },
+    {
+      "rcept_no": "20261023900438",
+      "rcept_dt": "20261023",
+      "corp_name": "안랩",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "결산실적공시예고",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261023900438",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261022800377",
+      "rcept_dt": "20261022",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261022800377",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261021800395",
+      "rcept_dt": "20261021",
+      "corp_name": "삼성바이오로직스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[기재정정]연결재무제표기준영업실적등에대한전망(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261021800395",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261021800344",
+      "rcept_dt": "20261021",
+      "corp_name": "삼성바이오로직스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261021800344",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261019800162",
+      "rcept_dt": "20261019",
+      "corp_name": "현대위아",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261019800162",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261015800283",
+      "rcept_dt": "20261015",
+      "corp_name": "KB금융",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261015800283",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261014800385",
+      "rcept_dt": "20261014",
+      "corp_name": "SK하이닉스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261014800385",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261013900421",
+      "rcept_dt": "20261013",
+      "corp_name": "보로노이",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261013900421",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261013900386",
+      "rcept_dt": "20261013",
+      "corp_name": "에코프로",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261013900386",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261013900383",
+      "rcept_dt": "20261013",
+      "corp_name": "에코프로",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "결산실적공시예고",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261013900383",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261013900195",
+      "rcept_dt": "20261013",
+      "corp_name": "에코프로비엠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261013900195",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261013900192",
+      "rcept_dt": "20261013",
+      "corp_name": "에코프로비엠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "결산실적공시예고",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261013900192",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261012800255",
+      "rcept_dt": "20261012",
+      "corp_name": "삼성전기",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261012800255",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261012800250",
+      "rcept_dt": "20261012",
+      "corp_name": "삼성전기",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "결산실적공시예고(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261012800250",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261012800004",
+      "rcept_dt": "20261012",
+      "corp_name": "셀트리온",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261012800004",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261008900645",
+      "rcept_dt": "20261008",
+      "corp_name": "알테오젠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261008900645",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261008800068",
+      "rcept_dt": "20261008",
+      "corp_name": "LG에너지솔루션",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261008800068",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261008800055",
+      "rcept_dt": "20261008",
+      "corp_name": "LG에너지솔루션",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "[첨부추가]연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261008800055",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261008800028",
+      "rcept_dt": "20261008",
+      "corp_name": "삼성전자",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261008800028",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261008800004",
+      "rcept_dt": "20261008",
+      "corp_name": "삼성전자",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261008800004",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261007800351",
+      "rcept_dt": "20261007",
+      "corp_name": "삼성바이오로직스",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "결산실적공시예고(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261007800351",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261006900761",
+      "rcept_dt": "20261006",
+      "corp_name": "알테오젠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261006900761",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261001900418",
+      "rcept_dt": "20261001",
+      "corp_name": "에코프로비엠",
+      "groups": [
+        "코스닥 Top10"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261001900418",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261001800412",
+      "rcept_dt": "20261001",
+      "corp_name": "현대차",
+      "groups": [
+        "코스피 Top10"
+      ],
+      "cat": "ir",
+      "title": "영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261001800412",
+      "p_ty": "거래소공시"
+    }
+  ]
+}
