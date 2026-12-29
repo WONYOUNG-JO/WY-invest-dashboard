@@ -36,10 +36,9 @@ WATCHLIST_ETFS = [
     ("PLUS 태양광&ESS", "457990.KS", 0),
 ]
 
-# ==================== [탭 3] 관심종목 (개인투자) 8종 ====================
+# ==================== [탭 3] 관심종목 (개인투자) 7종 ====================
 WATCHLIST_STOCKS = {
     "삼성전자": "005930.KS",
-    "삼성전자우": "005935.KS",
     "경방": "000050.KS",
     "SK텔레콤": "017670.KS",
     "LS": "006260.KS",
@@ -269,7 +268,7 @@ SCHEDULE_EVENTS = [
         "time": "",
         "section": "ir",
         "title": "삼성전자 실적발표 · IR 콘퍼런스콜",
-        "target": "삼성전자 / 삼성전자우 (005930·005935)",
+        "target": "삼성전자 (005930)",
         "detail": "반도체 부문 이익·HBM 출하·CAPEX 가이던스 점검 (확정 공시 후 날짜 수정)",
         "status": "예시",
         "url": "",
@@ -3965,7 +3964,7 @@ def show_dashboard(mobile_view=False):
             with st.expander("📋 일정 업데이트 가이드 · IR 체크 대상 기업", expanded=False):
                 watch_str = ", ".join(f"{name}({sym.replace('.KS', '').replace('.KQ', '')})" for name, sym in WATCHLIST_STOCKS.items())
                 st.markdown(
-                    f"**1) 관심종목 IR 체크 대상 (8종):** {watch_str}  \n"
+                    f"**1) 관심종목 IR 체크 대상 ({len(WATCHLIST_STOCKS)}종):** {watch_str}  \n"
                     f"**2) 추가 점검 대상:** 코스피 · 코스닥 시가총액 Top 10 기업 IR/실적 발표, 연준 FOMC · 한은 금통위 · 미국 CPI/PCE/고용보고서  \n"
                     f"**3) 반복 분배 일정 참고:** `TIGER 미국달러단기채권액티브(329750)` 연 1회(매년 11월 마지막 영업일 기준, 통상 12월 초 지급)  \n"
                     f"**4) 수정 위치:** `app.py` 상단 `SCHEDULE_EVENTS` 리스트에 딕셔너리 한 줄을 추가/수정하고 `status`를 `\"확정\"`, `\"예상\"`, `\"예시\"` 중 하나로 입력하시면 됩니다. (`url`에 링크를 넣으면 카드 하단에 바로가기 버튼이 자동으로 표시됩니다.)"
@@ -4060,7 +4059,7 @@ def show_dashboard(mobile_view=False):
 
                     st.caption(
                         f"모니터링 기업 **{len(dart_bundle['targets'])}개사** · 최근 {dart_days} 조건 일치 **{len(filtered)}건** "
-                        f"(공시 1시간 캐시 · 우선주는 보통주 공시에 통합 표시 · 제목 클릭 시 DART 원문 이동)"
+                        f"(공시 1시간 캐시 · 제목 클릭 시 DART 원문 이동)"
                     )
 
                     if not filtered:
