@@ -376,6 +376,8 @@ is_mobile = st.session_state["view_mode"] == "mobile"
 # 모드 전환 시에도 선택 항목 유지용 공유 상태 초기화
 if "state_liq_period" not in st.session_state:
     st.session_state["state_liq_period"] = "3년"
+if "state_kr_liq_period" not in st.session_state:
+    st.session_state["state_kr_liq_period"] = "5년"
 if "state_liq_chart_mode" not in st.session_state:
     st.session_state["state_liq_chart_mode"] = "하이일드 스프레드 vs M2 YoY"
 if "state_stock_name" not in st.session_state:
@@ -533,6 +535,7 @@ st.markdown(
     .pill-us { background-color: #0F766E; color: #FFFFFF; }
     .pill-alt { background-color: #B45309; color: #FFFFFF; }
     .pill-liq { background-color: #3730A3; color: #FFFFFF; }
+    .pill-kr-liq { background-color: #0369A1; color: #FFFFFF; }
     .pill-sig { background-color: #0F172A; color: #FFFFFF; }
     .pill-cyc { background-color: #4338CA; color: #FFFFFF; }
     .pill-memo { background-color: #1B365D; color: #FFFFFF; }
@@ -1848,6 +1851,33 @@ def load_dart_feed_bundle(feed_path="assets/dart_feed.json"):
         }
     return _read_dart_json_cached(feed_path, os.path.getmtime(feed_path))
 
+@st.cache_data(ttl=300, show_spinner=False)
+def _read_kr_liq_json_cached(json_path, file_mtime):
+    try:
+        with open(json_path, "r", encoding="utf-8") as f:
+            return json.load(f), None
+    except Exception as e:
+        return None, f"JSON 읽기 오류: {str(e)[:60]}"
+
+
+def load_kr_liq_bundle(json_path="assets/kr_liquidity.json"):
+    if not os.path.exists(json_path):
+        return None, None
+    return _read_kr_liq_json_cached(json_path, os.path.getmtime(json_path))
+
+def _to_dt_series(items):
+    if not items:
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    df = pd.DataFrame(items)
+    if "date" not in df.columns or "value" not in df.columns:
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
+    s = pd.Series(
+        pd.to_numeric(df["value"], errors="coerce").values,
+        index=pd.to_datetime(df["date"], errors="coerce"),
+    )
+    s = s[s.index.notna()].dropna()
+    return s.sort_index()[~s.index.duplicated(keep="last")]
+
 def fetch_naver_stock_summary(clean_code):
     headers = {"User-Agent": "Mozilla/5.0"}
     out = {
@@ -2836,7 +2866,7 @@ def show_dashboard(mobile_view=False):
         xrp_val, xrp_diff, xrp_pct = fetch_price("XRP-USD")
         gold_val, gold_diff, gold_pct = fetch_price("GC=F")
 
-        BOX_HEIGHT = 185
+        BOX_HEIGHT = 210
         MOB_H_FLOW = 152
         MOB_H_CARD = 144
 
@@ -2966,6 +2996,174 @@ def show_dashboard(mobile_view=False):
                     with st.container(border=True, height=BOX_HEIGHT, key="alt_box4"):
                         st.metric("금 선물 (Gold)", f"${gold_val:,.2f}" if gold_val is not None else "데이터 없음", f"{gold_pct:+.2f}%" if gold_pct is not None else None)
                         st.caption("COMEX Gold Futures (oz)  \nYahoo Finance")
+
+
+                # ==================== [시트 1] 국내 유동성 섹션 ====================
+        kr_liq_periods = ["3년", "5년", "10년"]
+        kr_p_idx = kr_liq_periods.index(st.session_state["state_kr_liq_period"])
+
+        with st.container(border=True, key="group_kr_liq"):
+            if mobile_view:
+                st.markdown("<div class='pill-badge pill-kr-liq'>🇰🇷 국내 유동성 (Korea Liquidity)</div>", unsafe_allow_html=True)
+                kr_liq_years = st.radio(
+                    "국내 유동성 기간",
+                    kr_liq_periods,
+                    index=kr_p_idx,
+                    horizontal=True,
+                    label_visibility="collapsed",
+                    key="tab1_kr_liq_period_mob",
+                    on_change=_sync_state,
+                    args=("tab1_kr_liq_period_mob", "state_kr_liq_period"),
+                )
+            else:
+                klh1, klh2 = st.columns([3.5, 1.0])
+                with klh1:
+                    st.markdown("<div class='pill-badge pill-kr-liq'>🇰🇷 국내 유동성 (Korea Liquidity · ECOS / KRX / 네이버)</div>", unsafe_allow_html=True)
+                with klh2:
+                    kr_liq_years = st.radio(
+                        "국내 유동성 기간",
+                        kr_liq_periods,
+                        index=kr_p_idx,
+                        horizontal=True,
+                        label_visibility="collapsed",
+                        key="tab1_kr_liq_period_pc",
+                        on_change=_sync_state,
+                        args=("tab1_kr_liq_period_pc", "state_kr_liq_period"),
+                    )
+
+            kr_data, kr_err = load_kr_liq_bundle()
+            if kr_err:
+                st.warning(kr_err)
+            elif not kr_data:
+                st.info(
+                    "**국내 유동성 데이터(`assets/kr_liquidity.json`)가 아직 없습니다.** "
+                    "GitHub Actions의 `Update KR Liquidity Data`를 실행해 JSON을 생성해 주세요."
+                )
+            else:
+                cards = kr_data.get("cards", [])[:5]
+                if mobile_view:
+                    for i in (0, 2):
+                        with st.container(key=f"mob_2col_krliq_{i}"):
+                            cc1, cc2 = st.columns(2)
+                            for col, offset in ((cc1, 0), (cc2, 1)):
+                                if i + offset < len(cards):
+                                    cd = cards[i + offset]
+                                    with col:
+                                        with st.container(border=True, height=MOB_H_CARD, key=f"liq_box_kr{i + offset + 1}"):
+                                            st.metric(
+                                                cd.get("label", "-"),
+                                                cd.get("value", "-"),
+                                                cd.get("delta"),
+                                                delta_color=cd.get("delta_color", "normal"),
+                                            )
+                                            st.caption(cd.get("note", ""))
+                    if len(cards) >= 5:
+                        cd = cards[4]
+                        with st.container(border=True, height=118, key="liq_box_kr5"):
+                            st.metric(
+                                cd.get("label", "-"),
+                                cd.get("value", "-"),
+                                cd.get("delta"),
+                                delta_color=cd.get("delta_color", "normal"),
+                            )
+                            st.caption(cd.get("note", ""))
+                else:
+                    cols = st.columns(5)
+                    for idx, (col, cd) in enumerate(zip(cols, cards)):
+                        with col:
+                            with st.container(border=True, height=185, key=f"liq_box_kr{idx + 1}"):
+                                st.metric(
+                                    cd.get("label", "-"),
+                                    cd.get("value", "-"),
+                                    cd.get("delta"),
+                                    delta_color=cd.get("delta_color", "normal"),
+                                )
+                                st.caption(cd.get("note", ""))
+
+                st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+                kr_yr = {"3년": 3, "5년": 5, "10년": 10}[kr_liq_years]
+                kr_cutoff = pd.Timestamp.now() - pd.DateOffset(years=kr_yr)
+                kr_cfg = {"displayModeBar": False} if mobile_view else {}
+
+                def _build_ratio_fig(series_key, line_color, label_txt, chart_h):
+                    s = _to_dt_series(kr_data.get(series_key)).dropna()
+                    s = s[s.index >= kr_cutoff]
+                    if s.empty:
+                        return None, "-"
+                    mean_v = float(s.mean())
+                    last_v = float(s.iloc[-1])
+                    fig = go.Figure()
+                    if len(s) >= 2 and s.std() > 0:
+                        std_v = float(s.std())
+                        fig.add_hrect(
+                            y0=mean_v - std_v,
+                            y1=mean_v + std_v,
+                            fillcolor="rgba(148, 163, 184, 0.14)",
+                            line_width=0,
+                            layer="below",
+                        )
+                    fig.add_trace(
+                        go.Scatter(
+                            x=s.index,
+                            y=s.values,
+                            name=label_txt,
+                            mode="lines",
+                            line=dict(color=line_color, width=2.2),
+                        )
+                    )
+                    fig.add_hline(
+                        y=mean_v,
+                        line_dash="dash",
+                        line_color="#64748B",
+                        line_width=1.3,
+                        annotation_text=f"평균 {mean_v:.1f}%",
+                        annotation_position="top left",
+                        annotation_font=dict(size=10, color="#475569"),
+                    )
+                    fig.update_layout(
+                        height=chart_h,
+                        template="plotly_white",
+                        hovermode="x unified",
+                        showlegend=False,
+                        margin=dict(l=8, r=8, t=18, b=16),
+                    )
+                    fig.update_yaxes(title_text="" if mobile_view else "%", fixedrange=mobile_view)
+                    if mobile_view:
+                        fig.update_xaxes(fixedrange=True)
+                    return fig, f"현재 {last_v:.1f}% · {kr_liq_years} 평균 {mean_v:.1f}%"
+
+                fig_m2, stat_m2 = _build_ratio_fig("mktcap_m2", "#0369A1", "시총/M2 (%)", 260 if mobile_view else 300)
+                fig_gdp, stat_gdp = _build_ratio_fig("mktcap_gdp", "#0F766E", "시총/GDP (%)", 260 if mobile_view else 300)
+
+                def _draw_ratio_chart(title_txt, stat_txt, fig):
+                    st.markdown(
+                        f"<div style='font-size:13px; font-weight:700; color:#1B365D; margin:2px 0 4px 0;'>"
+                        f"{title_txt} <span style='font-weight:500; font-size:11.5px; color:#64748B;'>({stat_txt})</span></div>",
+                        unsafe_allow_html=True,
+                    )
+                    if fig is not None:
+                        st.plotly_chart(fig, use_container_width=True, config=kr_cfg)
+                    else:
+                        st.info("표시할 시계열 데이터가 없습니다.")
+
+                if mobile_view:
+                    _draw_ratio_chart("시가총액 / M2 (%)", stat_m2, fig_m2)
+                    st.markdown("<div style='height:6px;'></div>", unsafe_allow_html=True)
+                    _draw_ratio_chart("시가총액 / GDP (%)", stat_gdp, fig_gdp)
+                else:
+                    gc1, gc2 = st.columns(2)
+                    with gc1:
+                        _draw_ratio_chart("시가총액 / M2 (%) · 유동성 대비 주가", stat_m2, fig_m2)
+                    with gc2:
+                        _draw_ratio_chart("시가총액 / 명목 GDP (TTM, %) · 버핏지수", stat_gdp, fig_gdp)
+
+                kr_meta = kr_data.get("meta") or {}
+                st.caption(
+                    f"※ 갱신: {kr_data.get('updated_at', '-')} · "
+                    f"시총 {kr_meta.get('mktcap_date', '-')} ({kr_meta.get('mktcap_tril', '-')}조) · "
+                    f"M2 {kr_meta.get('m2_ref', '-')} · GDP(TTM) {kr_meta.get('gdp_ref', '-')} · "
+                    f"음영: 선택 기간 평균 ±1σ"
+                )
 
         liq_periods = ["1년", "3년", "5년"]
         liq_modes = ["하이일드 스프레드 vs M2 YoY", "M1/M2 비율 vs 금융환경지수(NFCI)"]
