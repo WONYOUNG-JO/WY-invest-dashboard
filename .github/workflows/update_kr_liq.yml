@@ -1,0 +1,48 @@
+name: Update KR Liquidity Data
+
+on:
+  schedule:
+    - cron: '30 0 * * 1-5'   # 평일 09:30 KST
+    - cron: '30 9 * * 1-5'   # 평일 18:30 KST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kr-liq
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run fetch_kr_liq.py
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+        run: python scripts/fetch_kr_liq.py
+
+      - name: Commit and push updated JSON
+        run: |
+          if [ -f assets/kr_liquidity.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add assets/kr_liquidity.json
+            if git diff --cached --quiet; then
+              echo "No changes to commit."
+            else
+              git commit -m "chore: update kr liquidity data"
+              git push
+            fi
+          else
+            echo "assets/kr_liquidity.json not found."
+            exit 1
+          fi
