@@ -2148,7 +2148,7 @@ def build_etf_html_table(item_list, mobile_view=False):
             "<th rowspan='2'>현재가</th>"
             "<th rowspan='2'>전일</th>"
             "<th colspan='2' class='th-group'>수익률</th>"
-            "<th rowspan='2'>보유</th>"
+            "<th rowspan='2'>비</th>"
             "</tr>"
             "<tr>"
             "<th class='th-sub'>1M</th>"
@@ -2184,7 +2184,7 @@ def build_etf_html_table(item_list, mobile_view=False):
         "<th rowspan='2'>현재가</th>"
         "<th rowspan='2'>등락(전일)</th>"
         "<th colspan='4' class='th-group'>수익률</th>"
-        "<th rowspan='2'>WY 보유</th>"
+        "<th rowspan='2'>WY 비중</th>"
         "</tr>"
         "<tr>"
         "<th class='th-sub'>1 week</th>"
@@ -3483,7 +3483,7 @@ def show_dashboard(mobile_view=False):
             st.subheader("💼 관심 ETF list (퇴직연금 포트폴리오)")
             st.caption(
                 "거래일 기준 근사치: 1 week(5일) · 1 month(21일) · 6 month(126일) · 1 year(252일) &nbsp;|&nbsp; "
-                f"**WY 보유 합계:** {total_w_txt}% &nbsp;(막대 길이는 최대 비중 ETF 기준 · "
+                f"**WY 비 합계:** {total_w_txt}% &nbsp;(막대 길이는 최대 비중 ETF 기준 · "
                 "🟩 10%↑ &nbsp;🟨 5%↑ &nbsp;🟧 5%미만)"
             )
         table_html = build_etf_html_table(WATCHLIST_ETFS, mobile_view=mobile_view)
