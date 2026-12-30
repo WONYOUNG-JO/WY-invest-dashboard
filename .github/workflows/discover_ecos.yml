@@ -7,11 +7,15 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect Naver APIs and KRX
+      - name: Find Deposit API, Market Cap, and KRX JSON
         run: |
           python3 - << 'EOF'
           import html
+          import http.cookiejar
+          import json
           import re
+          import urllib.error
+          import urllib.parse
           import urllib.request
 
           HEADERS = {
@@ -28,44 +32,31 @@ jobs:
                   raw = resp.read()
                   return resp.status, resp.geturl(), raw.decode("utf-8", errors="replace")
 
-          print("=== 1. 네이버 증시자금동향 HTML 및 API 경로 탐색 ===")
+          print("=== 1. 네이버 증시자금동향 JS 번들 전체 탐색 ===")
           try:
               st, final_url, text = get_text("https://stock.naver.com/market/stock/kr/deposit")
               print(f"[OK] HTTP {st} | len={len(text)} | url={final_url}")
 
-              tbodies = re.findall(r"<tbody[^>]*>(.*?)</tbody>", text, flags=re.S | re.I)
-              print(f"tbody 개수: {len(tbodies)}")
-              for i, tb in enumerate(tbodies[:3]):
-                  trs = re.findall(r"<tr[^>]*>(.*?)</tr>", tb, flags=re.S | re.I)
-                  print(f"  tbody[{i}] tr 개수: {len(trs)}")
-                  for tr in trs[:5]:
-                      cells = [
-                          re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", c))).strip()
-                          for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, flags=re.S | re.I)
-                      ]
-                      print("    ", " | ".join(cells)[:200])
+              raw_srcs = re.findall(r'<script[^>]+src=["\']([^"\']+)["\']', text, flags=re.I)
+              print(f"전체 script src 개수: {len(raw_srcs)}")
+              for s in raw_srcs[:15]:
+                  print("  SRC:", s[:160])
 
-              hits = re.findall(
-                  r'.{0,60}(?:deposit|예탁금|신용잔고|/api/[^"\'\s<>\\]+|api\.stock\.naver\.com[^"\'\s<>\\]*).{0,100}',
+              html_urls = sorted(set(re.findall(
+                  r'https?://[a-zA-Z0-9\.\-]*(?:naver|pstatic)\.(?:com|net)[^"\'\s<>\\]{0,120}',
                   text,
-                  flags=re.I,
-              )
-              uniq, seen = [], set()
-              for h in hits:
-                  s = re.sub(r"\s+", " ", h).strip()
-                  if any(k in s.lower() for k in ("/api/", "api.stock", "예탁금", "신용잔고", "depositlist", "depositinfo")):
-                      if s not in seen and "deposit.naver" not in s:
-                          seen.add(s)
-                          uniq.append(s[:220])
-              print(f"HTML 키워드 스니펫: {len(uniq)}개")
-              for u in uniq[:15]:
-                  print("  *", u)
+              )))
+              api_like = [u for u in html_urls if any(k in u.lower() for k in ("api", "deposit", "credit", "fund", "sise"))]
+              print(f"HTML 내 API/자금 관련 URL: {len(api_like)}개")
+              for u in api_like[:20]:
+                  print("  HTML_URL:", u[:180])
 
-              srcs = re.findall(r'<script[^>]+src="([^"]+)"', text, flags=re.I)
-              api_found = set()
               checked = 0
-              for src in srcs:
-                  if checked >= 40:
+              found_urls = set()
+              found_paths = set()
+              found_kws = []
+              for src in raw_srcs:
+                  if checked >= 60:
                       break
                   if src.startswith("http"):
                       js_url = src
@@ -75,54 +66,95 @@ jobs:
                       js_url = "https://stock.naver.com" + src
                   else:
                       continue
-                  if ".js" not in js_url or "stock.naver.com" not in js_url:
+                  if ".js" not in js_url.split("?")[0].lower():
                       continue
-                  if not any(k in js_url.lower() for k in ("_next/static/chunks", "deposit", "market")):
+                  if any(skip in js_url.lower() for skip in ("wcslog", "gtag", "analytics", "nlog", "sentry")):
                       continue
                   checked += 1
                   try:
-                      _, _, js = get_text(js_url, timeout=6)
-                      if any(k in js.lower() for k in ("deposit", "고객예탁금", "신용잔고")):
-                          for m in re.findall(r'(?:https?://[^"\'\s`\\]+|/api/[A-Za-z0-9_/\-\.\?&=]+)', js):
+                      _, _, js = get_text(js_url, timeout=8)
+                      low = js.lower()
+                      if any(k in low for k in ("고객예탁금", "신용잔고", "deposit", "fundtrend", "stockdeposit")):
+                          short_name = js_url.split("/")[-1].split("?")[0][:60]
+                          for m in re.findall(r'https?://[a-zA-Z0-9\.\-]*(?:naver\.com|pstatic\.net)[a-zA-Z0-9_/\-\.\?&=:%]*', js):
                               ml = m.lower()
-                              if any(k in ml for k in ("deposit", "credit", "fund", "market/stock", "m.stock.naver.com", "api.stock.naver.com")):
-                                  api_found.add(m[:180])
+                              if any(k in ml for k in ("api", "deposit", "fund", "credit", "sise", "market")):
+                                  found_urls.add(m[:180])
+                          for m in re.findall(r'["\'](/[a-zA-Z0-9_/\-\.?&=]*(?:api|deposit|fund|credit|sise|market)[a-zA-Z0-9_/\-\.?&=]*)["\']', js):
+                              if len(m) > 5 and not m.endswith((".js", ".css", ".png", ".svg")):
+                                  found_paths.add(m[:140])
+                          for m in re.findall(r'.{0,50}(?:고객예탁금|신용잔고).{0,80}', js):
+                              snip = re.sub(r"\s+", " ", m).strip()
+                              if len(found_kws) < 8:
+                                  found_kws.append(f"[{short_name}] {snip[:140]}")
                   except Exception:
                       pass
-              print(f"JS 번들 탐색({checked}개) 내 API 후보:")
-              for a in sorted(api_found)[:25]:
-                  print("  ->", a)
-          except Exception as e:
-              print("[WARN] deposit HTML 실패:", e)
 
-          print("\n=== 2. 네이버 API 직접 호출 및 KRX 접속 테스트 ===")
+              print(f"JS 번들 검사 완료: {checked}개")
+              print("JS 내 발견 URL:")
+              for u in sorted(found_urls)[:25]:
+                  print("  URL:", u)
+              print("JS 내 발견 경로:")
+              for p in sorted(found_paths)[:30]:
+                  print("  PATH:", p)
+              print("JS 내 예탁금/신용잔고 스니펫:")
+              for k in found_kws:
+                  print("  SNIP:", k)
+          except Exception as e:
+              print("[WARN] deposit 탐색 실패:", e)
+
+          print("\n=== 2. m.stock.naver.com 지수 시가총액 필드 확인 ===")
           api_headers = {**HEADERS, "Referer": "https://stock.naver.com/"}
-          tests = [
-              ("m.stock KOSPI basic", "https://m.stock.naver.com/api/index/KOSPI/basic"),
-              ("m.stock KOSDAQ basic", "https://m.stock.naver.com/api/index/KOSDAQ/basic"),
-              ("m.stock KOSPI integration", "https://m.stock.naver.com/api/index/KOSPI/integration"),
-              ("m.stock KOSDAQ integration", "https://m.stock.naver.com/api/index/KOSDAQ/integration"),
-              ("m.stock KOSPI price", "https://m.stock.naver.com/api/index/KOSPI/price?pageSize=3&page=1"),
-              ("stock.naver deposit api", "https://stock.naver.com/api/domestic/market/deposit"),
-              ("stock.naver market/stock deposit", "https://stock.naver.com/api/market/stock/kr/deposit"),
-              ("KRX data.krx.co.kr", "https://data.krx.co.kr/contents/MDC/MAIN/main/index.cmd"),
-          ]
-          for name, url in tests:
+          for idx in ("KOSPI", "KOSDAQ"):
               try:
-                  st, _, body = get_text(url, headers=api_headers, timeout=10)
-                  preview = re.sub(r"\s+", " ", body)[:280]
-                  print(f"[OK] {name}: HTTP {st} | len={len(body)} | {preview}")
+                  _, _, body = get_text(f"https://m.stock.naver.com/api/index/{idx}/integration", headers=api_headers, timeout=10)
+                  d = json.loads(body)
+                  print(f"[{idx} integration] top keys:", list(d.keys())[:20])
+                  for row in d.get("totalInfos", []):
+                      print("  totalInfo:", row.get("code"), "|", row.get("key"), "|", row.get("value"))
+              except Exception as e:
+                  print(f"[WARN] {idx} integration:", e)
+
+          print("\n=== 3. KRX data.krx.co.kr JSON API 직접 테스트 ===")
+          cj = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+          try:
+              req0 = urllib.request.Request("https://data.krx.co.kr/contents/MDC/MAIN/main/index.cmd", headers=HEADERS)
+              with opener.open(req0, timeout=12) as r0:
+                  r0.read()
+              print(f"[OK] KRX 메인 쿠키 획득: {len(cj)}개")
+          except Exception as e:
+              print("[WARN] KRX 메인 접속:", e)
+
+          krx_tests = [
+              ("MDCSTAT00101(전체지수 20261229)", {"bld": "dbms/MDC/STAT/standard/MDCSTAT00101", "idxIndMidclssCd": "02", "trdDd": "20261229"}),
+              ("MDCSTAT00301(코스피 추이)", {"bld": "dbms/MDC/STAT/standard/MDCSTAT00301", "indIdx": "1", "indIdx2": "001", "strtDd": "20261220", "endDd": "20261229"}),
+              ("MDCSTAT01501(전종목 20261229)", {"bld": "dbms/MDC/STAT/standard/MDCSTAT01501", "mktId": "STK", "trdDd": "20261229"}),
+          ]
+          krx_headers = {
+              **HEADERS,
+              "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+              "Origin": "https://data.krx.co.kr",
+              "Referer": "https://data.krx.co.kr/contents/MDC/MDI/mdiLoader/index.cmd?menuId=MDC0201010101",
+              "X-Requested-With": "XMLHttpRequest",
+          }
+          for name, payload in krx_tests:
+              try:
+                  data = urllib.parse.urlencode(payload).encode("utf-8")
+                  req = urllib.request.Request(
+                      "https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd",
+                      data=data,
+                      headers=krx_headers,
+                      method="POST",
+                  )
+                  with opener.open(req, timeout=12) as resp:
+                      body = resp.read().decode("utf-8", errors="replace")
+                      preview = re.sub(r"\s+", " ", body)[:320]
+                      print(f"[OK] {name}: HTTP {resp.status} | len={len(body)} | {preview}")
+              except urllib.error.HTTPError as e:
+                  err_body = e.read().decode("utf-8", errors="replace")
+                  err_preview = re.sub(r"\s+", " ", err_body)[:200]
+                  print(f"[WARN] {name}: HTTP {e.code} | {err_preview}")
               except Exception as e:
                   print(f"[WARN] {name}: {e}")
-
-          print("\n=== 3. stock.naver 지수 페이지 내 시가총액 키워드 ===")
-          for idx_name in ("KOSPI", "KOSDAQ"):
-              try:
-                  st, _, text = get_text(f"https://stock.naver.com/domestic/index/{idx_name}/price")
-                  hits = re.findall(r'.{0,40}(?:marketValue|marketCap|mktCap|시가총액|totalMarket).{0,80}', text, flags=re.I)
-                  print(f"[{idx_name}] HTTP {st} | hits={len(hits)}")
-                  for h in hits[:6]:
-                      print("  *", re.sub(r"\s+", " ", h).strip()[:180])
-              except Exception as e:
-                  print(f"[WARN] {idx_name}: {e}")
           EOF
