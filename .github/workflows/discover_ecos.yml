@@ -7,160 +7,122 @@ jobs:
   discover:
     runs-on: ubuntu-latest
     steps:
-      - name: Check M1 M2 Codes and Deposit Source
-        env:
-          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+      - name: Inspect Naver APIs and KRX
         run: |
           python3 - << 'EOF'
           import html
-          import json
-          import os
           import re
-          import sys
           import urllib.request
 
-          api_key = os.environ.get("ECOS_API_KEY", "").strip().strip('"').strip("'")
-          if not api_key:
-              print("[ERROR] ECOS_API_KEY가 비어 있습니다.")
-              sys.exit(1)
-
-          def mask(text):
-              return str(text).replace(api_key, "***")
-
-          print("=== 1. M1 / M2 세부 항목 코드 조회 ===")
-          codes = [
-              ("161Y001", "1.1.2.1.1 M1(평잔,계절)"),
-              ("161Y002", "1.1.2.1.2 M1(평잔,원계열)"),
-              ("161Y003", "1.1.2.1.3 M1(말잔,계절)"),
-              ("161Y004", "1.1.2.1.4 M1(말잔,원계열)"),
-              ("161Y005", "1.1.3.1.1 M2(평잔,계절)"),
-              ("161Y006", "1.1.3.1.2 M2(평잔,원계열)"),
-              ("161Y007", "1.1.3.1.3 M2(말잔,계절)"),
-              ("161Y008", "1.1.3.1.4 M2(말잔,원계열)"),
-              ("101Y018", "1.7.2.1.1 M1(평잔,계절)"),
-              ("101Y019", "1.7.2.1.2 M1(평잔,원계열)"),
-              ("101Y016", "1.7.2.1.3 M1(말잔,계절)"),
-              ("101Y017", "1.7.2.1.4 M1(말잔,원계열)"),
-              ("101Y003", "1.7.3.1.1 M2(평잔,계절)"),
-              ("101Y004", "1.7.3.1.2 M2(평잔,원계열)"),
-              ("101Y001", "1.7.3.1.3 M2(말잔,계절)"),
-              ("101Y002", "1.7.3.1.4 M2(말잔,원계열)"),
-          ]
-
-          for sc, label in codes:
-              url = f"https://ecos.bok.or.kr/api/StatisticItemList/{api_key}/json/kr/1/200/{sc}"
-              print(f"\n[{sc}] {label}")
-              try:
-                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                  with urllib.request.urlopen(req, timeout=25) as resp:
-                      data = json.loads(resp.read().decode("utf-8", errors="replace"))
-                  items = (data.get("StatisticItemList") or {}).get("row") or []
-                  if not items:
-                      print("  (항목 없음 또는 응답 오류:", mask(data)[:200], ")")
-                      continue
-                  if len(items) <= 20:
-                      show = items
-                  else:
-                      kws = ("M1", "M2", "합계", "총", "협의", "광의")
-                      show = [
-                          it for idx, it in enumerate(items)
-                          if idx < 4 or idx == len(items) - 1
-                          or any(k in str(it.get("ITEM_NAME") or "").upper() for k in kws)
-                      ][:15]
-                  print(f"  (전체 {len(items)}개 중 {len(show)}개 표시)")
-                  for it in show:
-                      print(
-                          f"  {it.get('ITEM_CODE')} | {it.get('GRP_NAME', '')} | "
-                          f"{it.get('ITEM_NAME')} | {it.get('CYCLE')} | "
-                          f"{it.get('START_TIME')}~{it.get('END_TIME')} | {it.get('UNIT_NAME', '')}"
-                      )
-              except Exception as e:
-                  print("  [WARN]", mask(e))
-
-          def decode_body(raw, content_type):
-              ct = (content_type or "").lower()
-              if "utf-8" in ct or "utf8" in ct:
-                  return raw.decode("utf-8", errors="replace"), "utf-8"
-              if "euc-kr" in ct or "cp949" in ct or "ks_c_5601" in ct:
-                  return raw.decode("cp949", errors="replace"), "cp949"
-              for enc in ("utf-8", "cp949"):
-                  try:
-                      return raw.decode(enc), enc
-                  except UnicodeDecodeError:
-                      continue
-              return raw.decode("utf-8", errors="replace"), "utf-8-replace"
-
-          def extract_rows(page_html):
-              rows = []
-              for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page_html, flags=re.S | re.I):
-                  cells = []
-                  for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, flags=re.S | re.I):
-                      txt = html.unescape(re.sub(r"<[^>]+>", " ", c))
-                      txt = re.sub(r"\s+", " ", txt).strip()
-                      cells.append(txt)
-                  if any(cells):
-                      rows.append(cells)
-              return rows
-
-          headers = {
+          HEADERS = {
               "User-Agent": (
                   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                   "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-              )
+              ),
+              "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
           }
 
-          print("\n=== 2. 증시자금동향(투자자예탁금·신용융자) 접속 테스트 ===")
-          dep_url = "https://finance.naver.com/sise/sise_deposit.naver"
-          try:
-              req = urllib.request.Request(dep_url, headers=headers)
-              with urllib.request.urlopen(req, timeout=15) as resp:
+          def get_text(url, headers=None, timeout=12):
+              req = urllib.request.Request(url, headers=headers or HEADERS)
+              with urllib.request.urlopen(req, timeout=timeout) as resp:
                   raw = resp.read()
-                  ct = resp.headers.get("Content-Type", "")
-                  text, enc = decode_body(raw, ct)
-                  print(f"[OK] HTTP {resp.status} | enc={enc} | bytes={len(raw)} | url={resp.geturl()}")
-              rows = extract_rows(text)
-              header_hits = [
-                  r for r in rows
-                  if any(k in " ".join(r) for k in ("날짜", "예탁금", "신용", "융자", "미수"))
-                  and len(r) >= 2
-              ][:6]
-              date_hits = [
-                  r for r in rows
-                  if r and re.match(r"^\d{2,4}\.\d{2}\.\d{2}$", r[0])
-              ][:5]
-              print("  [헤더 행 샘플]")
-              for r in header_hits:
-                  print("   ", " | ".join(r)[:220])
-              print("  [데이터 행 샘플]")
-              for r in date_hits:
-                  print("   ", " | ".join(r)[:220])
-              if not header_hits and not date_hits:
-                  print("  (예상 키워드 미발견 - 응답 본문 앞부분:", re.sub(r"\s+", " ", text)[:250], ")")
-          except Exception as e:
-              print("[WARN] 네이버 증시자금동향 접속 실패:", e)
+                  return resp.status, resp.geturl(), raw.decode("utf-8", errors="replace")
 
-          print("\n=== 3. 참고: 백업 사이트(FreeSIS) 및 네이버 지수 페이지 확인 ===")
-          for name, test_url in [
-              ("FreeSIS", "https://freesis.kofia.or.kr/"),
-              ("Naver KOSPI", "https://finance.naver.com/sise/sise_index.naver?code=KOSPI"),
-              ("Naver KOSDAQ", "https://finance.naver.com/sise/sise_index.naver?code=KOSDAQ"),
-          ]:
+          print("=== 1. 네이버 증시자금동향 HTML 및 API 경로 탐색 ===")
+          try:
+              st, final_url, text = get_text("https://stock.naver.com/market/stock/kr/deposit")
+              print(f"[OK] HTTP {st} | len={len(text)} | url={final_url}")
+
+              tbodies = re.findall(r"<tbody[^>]*>(.*?)</tbody>", text, flags=re.S | re.I)
+              print(f"tbody 개수: {len(tbodies)}")
+              for i, tb in enumerate(tbodies[:3]):
+                  trs = re.findall(r"<tr[^>]*>(.*?)</tr>", tb, flags=re.S | re.I)
+                  print(f"  tbody[{i}] tr 개수: {len(trs)}")
+                  for tr in trs[:5]:
+                      cells = [
+                          re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", c))).strip()
+                          for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, flags=re.S | re.I)
+                      ]
+                      print("    ", " | ".join(cells)[:200])
+
+              hits = re.findall(
+                  r'.{0,60}(?:deposit|예탁금|신용잔고|/api/[^"\'\s<>\\]+|api\.stock\.naver\.com[^"\'\s<>\\]*).{0,100}',
+                  text,
+                  flags=re.I,
+              )
+              uniq, seen = [], set()
+              for h in hits:
+                  s = re.sub(r"\s+", " ", h).strip()
+                  if any(k in s.lower() for k in ("/api/", "api.stock", "예탁금", "신용잔고", "depositlist", "depositinfo")):
+                      if s not in seen and "deposit.naver" not in s:
+                          seen.add(s)
+                          uniq.append(s[:220])
+              print(f"HTML 키워드 스니펫: {len(uniq)}개")
+              for u in uniq[:15]:
+                  print("  *", u)
+
+              srcs = re.findall(r'<script[^>]+src="([^"]+)"', text, flags=re.I)
+              api_found = set()
+              checked = 0
+              for src in srcs:
+                  if checked >= 40:
+                      break
+                  if src.startswith("http"):
+                      js_url = src
+                  elif src.startswith("//"):
+                      js_url = "https:" + src
+                  elif src.startswith("/"):
+                      js_url = "https://stock.naver.com" + src
+                  else:
+                      continue
+                  if ".js" not in js_url or "stock.naver.com" not in js_url:
+                      continue
+                  if not any(k in js_url.lower() for k in ("_next/static/chunks", "deposit", "market")):
+                      continue
+                  checked += 1
+                  try:
+                      _, _, js = get_text(js_url, timeout=6)
+                      if any(k in js.lower() for k in ("deposit", "고객예탁금", "신용잔고")):
+                          for m in re.findall(r'(?:https?://[^"\'\s`\\]+|/api/[A-Za-z0-9_/\-\.\?&=]+)', js):
+                              ml = m.lower()
+                              if any(k in ml for k in ("deposit", "credit", "fund", "market/stock", "m.stock.naver.com", "api.stock.naver.com")):
+                                  api_found.add(m[:180])
+                  except Exception:
+                      pass
+              print(f"JS 번들 탐색({checked}개) 내 API 후보:")
+              for a in sorted(api_found)[:25]:
+                  print("  ->", a)
+          except Exception as e:
+              print("[WARN] deposit HTML 실패:", e)
+
+          print("\n=== 2. 네이버 API 직접 호출 및 KRX 접속 테스트 ===")
+          api_headers = {**HEADERS, "Referer": "https://stock.naver.com/"}
+          tests = [
+              ("m.stock KOSPI basic", "https://m.stock.naver.com/api/index/KOSPI/basic"),
+              ("m.stock KOSDAQ basic", "https://m.stock.naver.com/api/index/KOSDAQ/basic"),
+              ("m.stock KOSPI integration", "https://m.stock.naver.com/api/index/KOSPI/integration"),
+              ("m.stock KOSDAQ integration", "https://m.stock.naver.com/api/index/KOSDAQ/integration"),
+              ("m.stock KOSPI price", "https://m.stock.naver.com/api/index/KOSPI/price?pageSize=3&page=1"),
+              ("stock.naver deposit api", "https://stock.naver.com/api/domestic/market/deposit"),
+              ("stock.naver market/stock deposit", "https://stock.naver.com/api/market/stock/kr/deposit"),
+              ("KRX data.krx.co.kr", "https://data.krx.co.kr/contents/MDC/MAIN/main/index.cmd"),
+          ]
+          for name, url in tests:
               try:
-                  req = urllib.request.Request(test_url, headers=headers)
-                  with urllib.request.urlopen(req, timeout=10) as resp:
-                      raw = resp.read()
-                      ct = resp.headers.get("Content-Type", "")
-                      text, enc = decode_body(raw, ct)
-                      extra = ""
-                      if "Naver" in name:
-                          rows = extract_rows(text)
-                          cap_rows = [
-                              " | ".join(r)[:180] for r in rows
-                              if any("시가총액" in c for c in r)
-                          ]
-                          extra = f" | 시가총액 행: {cap_rows[:2]}" if cap_rows else " | 시가총액 행 없음"
-                      print(f"[OK] {name}: HTTP {resp.status} | bytes={len(raw)} | url={resp.geturl()}{extra}")
+                  st, _, body = get_text(url, headers=api_headers, timeout=10)
+                  preview = re.sub(r"\s+", " ", body)[:280]
+                  print(f"[OK] {name}: HTTP {st} | len={len(body)} | {preview}")
               except Exception as e:
                   print(f"[WARN] {name}: {e}")
-          EOF
 
+          print("\n=== 3. stock.naver 지수 페이지 내 시가총액 키워드 ===")
+          for idx_name in ("KOSPI", "KOSDAQ"):
+              try:
+                  st, _, text = get_text(f"https://stock.naver.com/domestic/index/{idx_name}/price")
+                  hits = re.findall(r'.{0,40}(?:marketValue|marketCap|mktCap|시가총액|totalMarket).{0,80}', text, flags=re.I)
+                  print(f"[{idx_name}] HTTP {st} | hits={len(hits)}")
+                  for h in hits[:6]:
+                      print("  *", re.sub(r"\s+", " ", h).strip()[:180])
+              except Exception as e:
+                  print(f"[WARN] {idx_name}: {e}")
+          EOF
