@@ -1,0 +1,118 @@
+name: Discover ECOS Codes
+
+on:
+  workflow_dispatch:
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query ECOS Table Codes
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+        run: |
+          python3 - << 'EOF'
+          import json
+          import os
+          import sys
+          import urllib.error
+          import urllib.request
+
+          api_key = os.environ.get("ECOS_API_KEY", "").strip().strip('"').strip("'")
+          if not api_key:
+              print("[ERROR] ECOS_API_KEY가 비어 있습니다.")
+              sys.exit(1)
+
+          def mask(text):
+              return str(text).replace(api_key, "***")
+
+          def fetch_json(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+              with urllib.request.urlopen(req, timeout=25) as resp:
+                  raw = resp.read().decode("utf-8", errors="replace")
+                  try:
+                      return resp.status, json.loads(raw)
+                  except json.JSONDecodeError:
+                      raise RuntimeError(f"JSON 아님(HTTP {resp.status}): {raw[:200]}")
+
+          tables = []
+          start = 1
+          step = 1000
+          while start <= 5000:
+              end = start + step - 1
+              url = f"https://ecos.bok.or.kr/api/StatisticTableList/{api_key}/json/kr/{start}/{end}"
+              try:
+                  status, data = fetch_json(url)
+              except urllib.error.HTTPError as e:
+                  body = e.read().decode("utf-8", errors="replace")[:300]
+                  print(f"[ERROR] HTTP {e.code}: {mask(body)}")
+                  sys.exit(1)
+              except Exception as e:
+                  print(f"[ERROR] 연결 실패: {mask(e)}")
+                  sys.exit(1)
+              if "StatisticTableList" not in data:
+                  print(f"[ERROR] ECOS 응답 오류(HTTP {status}): {mask(data)}")
+                  sys.exit(1)
+              block = data["StatisticTableList"]
+              rows = block.get("row") or []
+              tables.extend(rows)
+              total = int(block.get("list_total_count") or 0)
+              if not rows or end >= total:
+                  break
+              start += step
+
+          print(f"[OK] 전체 통계표 조회 완료: {len(tables)}개")
+
+          kws = ["M2", "광의통화", "M1", "협의통화", "국내총생산", "GDP", "시장금리", "기준금리", "시가총액", "예탁금", "신용융자", "MMF"]
+          matched = [
+              r for r in tables
+              if r.get("SRCH_YN") == "Y"
+              and any(k.lower() in str(r.get("STAT_NAME") or "").lower() for k in kws)
+          ]
+
+          print(f"\n=== 관련 통계표 ({len(matched)}개) ===")
+          for r in matched:
+              print(f"{r.get('STAT_CODE')} | {r.get('CYCLE', '')} | {r.get('STAT_NAME')}")
+
+          def pick_tables(predicate, limit=4):
+              out = []
+              for r in matched:
+                  if predicate(str(r.get("STAT_NAME") or "")):
+                      out.append(r)
+                  if len(out) >= limit:
+                      break
+              return out
+
+          selected = []
+          selected += pick_tables(lambda n: ("광의통화" in n or "M2" in n) and not any(x in n for x in ["지역", "국제", "OECD", "구성", "주체"]), 8)
+          selected += pick_tables(lambda n: ("협의통화" in n or "M1" in n) and not any(x in n for x in ["지역", "국제", "OECD", "구성", "주체"]), 4)
+          selected += pick_tables(lambda n: ("국내총생산" in n or "GDP" in n) and not any(x in n for x in ["지역", "국제", "OECD", "1인당", "경제활동"]), 4)
+          selected += pick_tables(lambda n: ("시장금리" in n and "일별" in n) or ("기준금리" in n and "한국" in n), 4)
+          selected += pick_tables(lambda n: any(x in n for x in ["시가총액", "예탁금", "신용융자", "MMF"]), 4)
+
+          seen = set()
+          item_kws = ["M1", "M2", "평잔", "말잔", "계절", "원계열", "국내총생산", "명목", "국고채", "회사채", "기준금리", "코스피", "코스닥", "시가총액", "예탁금", "신용", "MMF", "합계", "총액", "총계", "유가증권"]
+          print("\n=== 핵심 통계표 세부항목 ===")
+          for r in selected:
+              sc = str(r.get("STAT_CODE") or "")
+              if not sc or sc in seen:
+                  continue
+              seen.add(sc)
+              print(f"\n[{sc}] {r.get('STAT_NAME')}")
+              url = f"https://ecos.bok.or.kr/api/StatisticItemList/{api_key}/json/kr/1/200/{sc}"
+              try:
+                  _, data = fetch_json(url)
+                  items = (data.get("StatisticItemList") or {}).get("row") or []
+                  if len(items) > 25:
+                      filtered = [
+                          it for it in items
+                          if any(k.lower() in (str(it.get("ITEM_NAME") or "") + str(it.get("GRP_NAME") or "")).lower() for k in item_kws)
+                      ]
+                      items_to_show = filtered[:25] if filtered else items[:20]
+                  else:
+                      items_to_show = items
+                  for it in items_to_show:
+                      print(f"  {it.get('ITEM_CODE')} | {it.get('GRP_NAME', '')} | {it.get('ITEM_NAME')} | {it.get('CYCLE')} | {it.get('START_TIME')}~{it.get('END_TIME')} | {it.get('UNIT_NAME', '')}")
+              except Exception as e:
+                  print(f"  [WARN] 항목 조회 실패: {mask(e)}")
+          EOF
