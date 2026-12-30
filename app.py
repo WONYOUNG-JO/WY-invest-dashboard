@@ -1067,16 +1067,40 @@ st.markdown(
     .ret-flat { background-color: #F1F5F9; color: #475569; }
     .ret-na { color: #94A3B8; font-weight: 400; }
 
-    .hold-dot {
-        display: inline-block;
-        width: 22px;
-        height: 22px;
-        border-radius: 6px;
-        vertical-align: middle;
+    .hold-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 48px;
+    vertical-align: middle;
+    }
+    .hold-num {
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+        padding: 1px 6px;
+        border-radius: 5px;
+    }
+    .hold-num-high { background-color: #DCFCE7; color: #166534; }
+    .hold-num-mid  { background-color: #FEF3C7; color: #92400E; }
+    .hold-num-low  { background-color: #FFEDD5; color: #9A3412; }
+    .hold-bar-bg {
+        width: 48px;
+        height: 5px;
+        background-color: #E2E8F0;
+        border-radius: 999px;
+        overflow: hidden;
+    }
+    .hold-bar-fill {
+        height: 100%;
+        border-radius: 999px;
     }
     .hold-high { background-color: #16A34A; }   /* 10% 이상: 녹색 */
-    .hold-mid  { background-color: #FACC15; }   /* 5% 이상: 노랑 */
+    .hold-mid  { background-color: #EAB308; }   /* 5% 이상: 노랑 */
     .hold-low  { background-color: #FB923C; }   /* 5% 미만: 주황 */
+
 
     .sub-card-title {
         font-size: 14px;
@@ -1283,7 +1307,9 @@ if is_mobile:
         }
         table.etf-mob-table tbody td.col-price { padding-right: 4px !important; font-size: 11px !important; }
         table.etf-mob-table .ret-badge { min-width: 46px !important; padding: 2px 3px !important; font-size: 10.5px !important; }
-        table.etf-mob-table .hold-dot { width: 15px !important; height: 15px !important; border-radius: 4px !important; }
+        table.etf-mob-table .hold-wrap { min-width: 36px !important; gap: 2px !important; }
+        table.etf-mob-table .hold-num { font-size: 10px !important; padding: 1px 4px !important; }
+        table.etf-mob-table .hold-bar-bg { width: 34px !important; height: 4px !important; }
         table.fin-mob-table { font-size: 10.5px !important; }
         table.fin-mob-table thead th { padding: 6px 3px !important; font-size: 10.5px !important; }
         table.fin-mob-table thead tr:first-child th:first-child { padding-left: 6px !important; }
@@ -2027,15 +2053,26 @@ def fmt_ret_badge(val):
         return f"<span class='ret-badge ret-down'>{val:+.2f}%</span>"
     return f"<span class='ret-badge ret-flat'>{val:+.2f}%</span>"
 
-def fmt_hold_cell(weight):
-    if weight is None or pd.isna(weight) or weight <= 0:
-        return ""
-    elif weight >= 10:
-        return "<span class='hold-dot hold-high' title='10% 이상'></span>"
-    elif weight >= 5:
-        return "<span class='hold-dot hold-mid' title='5% 이상'></span>"
+def fmt_hold_cell(weight, scale_max=15.0):
+    if weight is None or pd.isna(weight) or float(weight) <= 0:
+        return "<span class='ret-na'>-</span>"
+    w = float(weight)
+    num_txt = f"{w:.2f}".rstrip("0").rstrip(".") + "%"
+    bar_pct = max(6.0, min(100.0, (w / max(scale_max, 1.0)) * 100.0))
+
+    if w >= 10:
+        num_cls, bar_cls = "hold-num-high", "hold-high"
+    elif w >= 5:
+        num_cls, bar_cls = "hold-num-mid", "hold-mid"
     else:
-        return "<span class='hold-dot hold-low' title='5% 미만'></span>"
+        num_cls, bar_cls = "hold-num-low", "hold-low"
+
+    return (
+        f"<div class='hold-wrap' title='보유 비중 약 {num_txt}'>"
+        f"<span class='hold-num {num_cls}'>{num_txt}</span>"
+        f"<div class='hold-bar-bg'><div class='hold-bar-fill {bar_cls}' style='width:{bar_pct:.1f}%;'></div></div>"
+        f"</div>"
+    )
 
 @st.cache_data(ttl=240, show_spinner=False)
 def fetch_etf_rows_cached(item_list):
@@ -2087,6 +2124,7 @@ def fetch_etf_rows_cached(item_list):
 
 def build_etf_html_table(item_list, mobile_view=False):
     rows = fetch_etf_rows_cached(tuple(item_list))
+    max_w = max([float(r["weight"] or 0) for r in rows] + [1.0])
     rows_html = []
     if mobile_view:
         for r in rows:
@@ -2098,7 +2136,7 @@ def build_etf_html_table(item_list, mobile_view=False):
                 f"<td>{fmt_ret_badge(r['r1d'])}</td>"
                 f"<td>{fmt_ret_badge(r['r1m'])}</td>"
                 f"<td>{fmt_ret_badge(r['r6m'])}</td>"
-                f"<td>{fmt_hold_cell(r['weight'])}</td>"
+                f"<td>{fmt_hold_cell(r['weight'], max_w)}</td>"
                 f"</tr>"
             )
         return (
@@ -2133,7 +2171,7 @@ def build_etf_html_table(item_list, mobile_view=False):
             f"<td>{fmt_ret_badge(r['r1m'])}</td>"
             f"<td>{fmt_ret_badge(r['r6m'])}</td>"
             f"<td>{fmt_ret_badge(r['r1y'])}</td>"
-            f"<td>{fmt_hold_cell(r['weight'])}</td>"
+            f"<td>{fmt_hold_cell(r['weight'], max_w)}</td>"
             f"</tr>"
         )
     return (
@@ -3436,18 +3474,17 @@ def show_dashboard(mobile_view=False):
 
     # ==================== [시트 2] 관심 ETF (퇴직연금) ====================
     with tab2:
+        total_w = sum(float(w) for _, _, w in WATCHLIST_ETFS if w is not None and float(w) > 0)
+        total_w_txt = f"{total_w:.2f}".rstrip("0").rstrip(".")
         if mobile_view:
             st.markdown("<div style='font-size:15px; font-weight:700; color:#0F172A; margin-bottom:4px;'>💼 관심 ETF (퇴직연금)</div>", unsafe_allow_html=True)
-            st.caption("1M(21일)·6M(126일) 근사 &nbsp;|&nbsp; 🟩10%↑ 🟨5%↑ 🟧5%미만")
+            st.caption(f"1M(21일)·6M(126일) 근사 &nbsp;|&nbsp; 표기 합계 **{total_w_txt}%** (막대: 최대 비중 기준)")
         else:
             st.subheader("💼 관심 ETF list (퇴직연금 포트폴리오)")
             st.caption(
                 "거래일 기준 근사치: 1 week(5일) · 1 month(21일) · 6 month(126일) · 1 year(252일) &nbsp;|&nbsp; "
-                "**WY 보유 기준:** "
-                "🟩 10% 이상 &nbsp;&nbsp;"
-                "🟨 5% 이상 &nbsp;&nbsp;"
-                "🟧 5% 미만 &nbsp;&nbsp;"
-                "⬜ 미보유(공란)"
+                f"**WY 보유 합계:** {total_w_txt}% &nbsp;(막대 길이는 최대 비중 ETF 기준 · "
+                "🟩 10%↑ &nbsp;🟨 5%↑ &nbsp;🟧 5%미만)"
             )
         table_html = build_etf_html_table(WATCHLIST_ETFS, mobile_view=mobile_view)
         st.markdown(table_html, unsafe_allow_html=True)
