@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31 10:29 KST",
+  "updated_at": "2026-12-31 19:13 KST",
   "meta": {
     "m2_ref": "2026-10",
     "gdp_ref": "2026Q3",
@@ -25,9 +25,9 @@
     {
       "label": "신용 스프레드 (AA-)",
       "value": "0.65%p",
-      "delta": "-0.01%p",
+      "delta": "+0.00%p",
       "delta_color": "inverse",
-      "note": "회사채AA−국고3Y (12.30)"
+      "note": "회사채AA−국고3Y (12.31)"
     },
     {
       "label": "투자자예탁금",
@@ -1105,7 +1105,7 @@
     }
   ],
   "extra_rates": {
-    "date": "2026-12-30",
+    "date": "2026-12-31",
     "base_rate": 3.25,
     "ktb3y": 3.511,
     "ktb10y": 3.681,
