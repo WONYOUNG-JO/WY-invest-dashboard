@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31 09:40 KST",
+  "updated_at": "2026-12-31 18:45 KST",
   "targets": [
     {
       "corp_code": "00126380",
@@ -7,6 +7,57 @@
       "groups": [
         "관심종목",
         "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00126371",
+      "name": "삼성전기",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "01205851",
+      "name": "HD현대일렉트릭",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00659161",
+      "name": "싸이맥스",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00660750",
+      "name": "하나머티리얼즈",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00413046",
+      "name": "셀트리온",
+      "groups": [
+        "관심종목",
+        "코스피 Top10"
+      ]
+    },
+    {
+      "corp_code": "00126186",
+      "name": "삼성에스디에스",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00126308",
+      "name": "삼성E&A",
+      "groups": [
+        "관심종목"
       ]
     },
     {
@@ -31,38 +82,8 @@
       ]
     },
     {
-      "corp_code": "00126308",
-      "name": "삼성E&A",
-      "groups": [
-        "관심종목"
-      ]
-    },
-    {
-      "corp_code": "00413046",
-      "name": "셀트리온",
-      "groups": [
-        "관심종목",
-        "코스피 Top10"
-      ]
-    },
-    {
       "corp_code": "00106623",
       "name": "현대위아",
-      "groups": [
-        "관심종목"
-      ]
-    },
-    {
-      "corp_code": "00126371",
-      "name": "삼성전기",
-      "groups": [
-        "관심종목",
-        "코스피 Top10"
-      ]
-    },
-    {
-      "corp_code": "00126186",
-      "name": "삼성에스디에스",
       "groups": [
         "관심종목"
       ]
@@ -360,6 +381,18 @@
       "p_ty": "거래소공시"
     },
     {
+      "rcept_no": "20261216000346",
+      "rcept_dt": "20261216",
+      "corp_name": "하나머티리얼즈",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "주요사항보고서(자기주식취득신탁계약해지결정)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261216000346",
+      "p_ty": "주요사항"
+    },
+    {
       "rcept_no": "20261216000274",
       "rcept_dt": "20261216",
       "corp_name": "KB금융",
@@ -393,6 +426,18 @@
       "cat": "dividend",
       "title": "주주명부폐쇄기간또는기준일설정",
       "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215900527",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261215801498",
+      "rcept_dt": "20261215",
+      "corp_name": "HD현대일렉트릭",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215801498",
       "p_ty": "거래소공시"
     },
     {
@@ -504,6 +549,30 @@
       "p_ty": "거래소공시"
     },
     {
+      "rcept_no": "20261210900373",
+      "rcept_dt": "20261210",
+      "corp_name": "싸이맥스",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261210900373",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261210900370",
+      "rcept_dt": "20261210",
+      "corp_name": "싸이맥스",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261210900370",
+      "p_ty": "거래소공시"
+    },
+    {
       "rcept_no": "20261210801005",
       "rcept_dt": "20261210",
       "corp_name": "SK스퀘어",
@@ -561,6 +630,30 @@
       "cat": "dividend",
       "title": "주주명부폐쇄기간또는기준일설정",
       "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261209800372",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261201900540",
+      "rcept_dt": "20261201",
+      "corp_name": "하나머티리얼즈",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201900540",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261201900532",
+      "rcept_dt": "20261201",
+      "corp_name": "하나머티리얼즈",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201900532",
       "p_ty": "거래소공시"
     },
     {
@@ -1326,6 +1419,42 @@
       "p_ty": "거래소공시"
     },
     {
+      "rcept_no": "20261027800232",
+      "rcept_dt": "20261027",
+      "corp_name": "HD현대일렉트릭",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당을위한주주명부폐쇄(기준일)결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261027800232",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261027800226",
+      "rcept_dt": "20261027",
+      "corp_name": "HD현대일렉트릭",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261027800226",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261027800213",
+      "rcept_dt": "20261027",
+      "corp_name": "HD현대일렉트릭",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "현금ㆍ현물배당결정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261027800213",
+      "p_ty": "거래소공시"
+    },
+    {
       "rcept_no": "20261027800047",
       "rcept_dt": "20261027",
       "corp_name": "셀트리온",
@@ -1433,6 +1562,18 @@
       "cat": "ir",
       "title": "연결재무제표기준영업(잠정)실적(공정공시)",
       "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261021800344",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261020800731",
+      "rcept_dt": "20261020",
+      "corp_name": "HD현대일렉트릭",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261020800731",
       "p_ty": "거래소공시"
     },
     {
