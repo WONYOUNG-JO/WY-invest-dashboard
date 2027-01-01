@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01 09:44 KST",
+  "updated_at": "2027-01-01 18:43 KST",
   "targets": [
     {
       "corp_code": "00126380",
@@ -56,6 +56,13 @@
     {
       "corp_code": "00126308",
       "name": "삼성E&A",
+      "groups": [
+        "관심종목"
+      ]
+    },
+    {
+      "corp_code": "00120030",
+      "name": "GS건설",
       "groups": [
         "관심종목"
       ]
@@ -477,6 +484,18 @@
       "p_ty": "거래소공시"
     },
     {
+      "rcept_no": "20261215800464",
+      "rcept_dt": "20261215",
+      "corp_name": "GS건설",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "dividend",
+      "title": "주주명부폐쇄기간또는기준일설정",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261215800464",
+      "p_ty": "거래소공시"
+    },
+    {
       "rcept_no": "20261215800417",
       "rcept_dt": "20261215",
       "corp_name": "현대위아",
@@ -838,6 +857,18 @@
       "p_ty": "거래소공시"
     },
     {
+      "rcept_no": "20261110800165",
+      "rcept_dt": "20261110",
+      "corp_name": "GS건설",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261110800165",
+      "p_ty": "거래소공시"
+    },
+    {
       "rcept_no": "20261109800502",
       "rcept_dt": "20261109",
       "corp_name": "삼성E&A",
@@ -979,6 +1010,18 @@
       "cat": "ir",
       "title": "연결재무제표기준영업(잠정)실적(공정공시)",
       "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261030800679",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261030800192",
+      "rcept_dt": "20261030",
+      "corp_name": "GS건설",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "연결재무제표기준영업(잠정)실적(공정공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261030800192",
       "p_ty": "거래소공시"
     },
     {
@@ -1490,6 +1533,42 @@
       "cat": "ir",
       "title": "결산실적공시예고",
       "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261023900438",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261023800257",
+      "rcept_dt": "20261023",
+      "corp_name": "GS건설",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261023800257",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261023800255",
+      "rcept_dt": "20261023",
+      "corp_name": "GS건설",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "기업설명회(IR)개최(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261023800255",
+      "p_ty": "거래소공시"
+    },
+    {
+      "rcept_no": "20261023800253",
+      "rcept_dt": "20261023",
+      "corp_name": "GS건설",
+      "groups": [
+        "관심종목"
+      ],
+      "cat": "ir",
+      "title": "결산실적공시예고(안내공시)",
+      "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261023800253",
       "p_ty": "거래소공시"
     },
     {
